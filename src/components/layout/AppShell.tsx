@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   Compass,
+  Download,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -18,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/hooks/useNotifications";
+import { usePwaInstall } from "@/components/layout/PwaRegistrar";
 import { LoadingState, UserAvatar } from "@/components/ui/StateViews";
 
 interface NavItem {
@@ -55,6 +57,7 @@ export function AppShell({
   const router = useRouter();
   const { userProfile, loading, logout } = useAuth();
   const { notifications, unreadCount } = useNotifications(userProfile?.uid);
+  const { canInstall, promptInstall } = usePwaInstall();
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
   const isDark = useSyncExternalStore(
     subscribeTheme,
@@ -245,6 +248,19 @@ export function AppShell({
               Sign out
             </button>
           </div>
+          {canInstall ? (
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await promptInstall();
+                if (ok) toast.success("FriendsTrip installed!");
+              }}
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-800 dark:bg-blue-600"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Install App
+            </button>
+          ) : null}
         </div>
       </aside>
 
@@ -261,6 +277,19 @@ export function AppShell({
             </span>
           </Link>
           <div className="flex items-center gap-1.5">
+            {canInstall ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await promptInstall();
+                  if (ok) toast.success("FriendsTrip installed!");
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-blue-900 px-2.5 py-1.5 text-[11px] font-semibold text-white dark:bg-blue-600"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Install
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={toggleTheme}

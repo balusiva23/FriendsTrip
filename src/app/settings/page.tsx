@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState, useSyncExternalStore } from "react";
-import { BellRing, Moon, ShieldCheck, Sun } from "lucide-react";
+import { BellRing, Moon, ShieldCheck, Smartphone, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
+import { usePwaInstall } from "@/components/layout/PwaRegistrar";
 import { AppShell } from "@/components/layout/AppShell";
 
 const subscribeTheme = (callback: () => void) => {
@@ -28,6 +29,7 @@ const getServerNotifSnapshot = () => "default";
 
 export default function SettingsPage() {
   const { isConfigured, logout } = useAuth();
+  const { canInstall, promptInstall } = usePwaInstall();
   const darkMode = useSyncExternalStore(
     subscribeTheme,
     getThemeSnapshot,
@@ -115,6 +117,33 @@ export default function SettingsPage() {
               className="rounded-xl bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
             >
               Enable
+            </button>
+          ) : null}
+        </div>
+
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center gap-3">
+            <Smartphone className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Install as Mobile / Desktop App (PWA)
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Android Chrome: tap <strong>Install</strong> (or browser menu → Install app).
+                iPhone Safari: tap <strong>Share → Add to Home Screen</strong>.
+              </p>
+            </div>
+          </div>
+          {canInstall ? (
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await promptInstall();
+                if (ok) toast.success("FriendsTrip installed!");
+              }}
+              className="shrink-0 rounded-xl bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
+            >
+              Install App
             </button>
           ) : null}
         </div>

@@ -69,6 +69,14 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
+## Install on Mobile (PWA — Strictly ₹0, No Play Store Needed)
+
+FriendsTrip includes a Web App Manifest (`src/app/manifest.ts`), Service Worker (`public/sw.js`), and PNG icons (`public/icons/`):
+- **Android (Chrome):** Open your deployed HTTPS URL (or `localhost`), tap **Install App** in the menu/Settings (or Chrome menu → **Install app**).
+- **iPhone (Safari):** Open the URL in Safari → tap **Share** → **Add to Home Screen**.
+
+---
+
 ## Free Deployment Guide (GitHub + Vercel Hobby)
 
 1. Push your repository to a **free GitHub repository** (verify `git status` never includes `.env.local`).
