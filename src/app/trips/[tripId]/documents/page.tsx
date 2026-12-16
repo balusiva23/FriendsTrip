@@ -345,6 +345,7 @@ function DocumentsContent({
                   Document URL (Google Drive / PDF / Image Link) *
                 </label>
                 <input
+                  key="doc-url-input"
                   type="url"
                   required
                   placeholder="https://drive.google.com/file/d/..."
@@ -359,6 +360,7 @@ function DocumentsContent({
                   Choose File (Stored Only on This Device/Browser) *
                 </label>
                 <input
+                  key="doc-file-input"
                   type="file"
                   required
                   onChange={(e) => setLocalFile(e.target.files?.[0] || null)}
