@@ -68,10 +68,10 @@ export function SettlementPanel({
           <div>
             <h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
               <Scale className="h-4 w-4 text-blue-700 dark:text-blue-400" />
-              Final Settlement Suggestions
+              Who Owes Whom (Settle Up)
             </h3>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Minimized transfers calculated in exact minor units ({currency}).
+              Simplest payments needed so every friend has paid their fair share.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

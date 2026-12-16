@@ -199,16 +199,23 @@ function ContributionsTabContent({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
-        Contributions (pool deposits) and travel agency installments are tracked separately
-        from daily trip expenses so they never double-count in expense totals.
+      <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs leading-relaxed text-blue-950 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+        <p>
+          <strong>Money Collected (Contributions):</strong> Track advance cash or UPI
+          that friends put into a shared trip fund (for example: Friend A gives ₹5,000,
+          Friend B gives ₹3,000).
+        </p>
+        <p className="mt-1">
+          <strong>Travel Agency:</strong> Keep track of your tour package price,
+          advance paid, and remaining balance due to the agency.
+        </p>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Verified Collected
+            Confirmed Collected
           </p>
           <p className="mt-1.5 text-lg font-bold text-emerald-600 dark:text-emerald-400">
             {formatCurrency(summary.verifiedPaise, currency)}
@@ -216,7 +223,7 @@ function ContributionsTabContent({
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Pending Verification
+            Waiting Confirmation
           </p>
           <p className="mt-1.5 text-lg font-bold text-amber-600 dark:text-amber-400">
             {formatCurrency(summary.pendingPaise, currency)}
@@ -224,7 +231,7 @@ function ContributionsTabContent({
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Agency Paid
+            Paid to Agency
           </p>
           <p className="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
             {formatCurrency(totalAgencyPaidPaise, currency)}
@@ -232,7 +239,7 @@ function ContributionsTabContent({
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Agency Pending
+            Still Due to Agency
           </p>
           <p className="mt-1.5 text-lg font-bold text-rose-600 dark:text-rose-400">
             {formatCurrency(totalAgencyPendingPaise, currency)}
@@ -253,7 +260,7 @@ function ContributionsTabContent({
             }`}
           >
             <HandCoins className="h-3.5 w-3.5" />
-            Member Contributions ({contributions.length})
+            Money Collected ({contributions.length})
           </button>
           <button
             type="button"
@@ -265,7 +272,7 @@ function ContributionsTabContent({
             }`}
           >
             <Building2 className="h-3.5 w-3.5" />
-            Agency Payments ({bookings.length})
+            Travel Agency ({bookings.length})
           </button>
         </div>
 
@@ -358,7 +365,7 @@ function ContributionsTabContent({
               </div>
               <div>
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Payment Proof Link (Optional)
+                  Screenshot / Receipt Link (Optional)
                 </label>
                 <input
                   type="url"
@@ -378,8 +385,8 @@ function ContributionsTabContent({
                   onChange={(e) => setStatus(e.target.value as "pending" | "verified")}
                   className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 >
-                  <option value="pending">Pending Verification</option>
-                  {isTripAdmin ? <option value="verified">Verified</option> : null}
+                  <option value="pending">Waiting Confirmation</option>
+                  {isTripAdmin ? <option value="verified">Confirmed</option> : null}
                 </select>
               </div>
               <div className="sm:col-span-2 lg:col-span-3">
@@ -416,7 +423,7 @@ function ContributionsTabContent({
           {/* Member Totals Card */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Member-wise Contribution Totals
+              How Much Each Friend Put In
             </h3>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {summary.memberBreakdown.map((m) => (
@@ -426,11 +433,11 @@ function ContributionsTabContent({
                 >
                   <p className="font-bold text-slate-900 dark:text-white">{m.displayName}</p>
                   <p className="mt-1 text-emerald-700 dark:text-emerald-400">
-                    Verified: <strong>{formatCurrency(m.verifiedPaise, currency)}</strong>
+                    Confirmed: <strong>{formatCurrency(m.verifiedPaise, currency)}</strong>
                   </p>
                   {m.pendingPaise > 0 ? (
                     <p className="text-amber-600 dark:text-amber-400">
-                      Pending: {formatCurrency(m.pendingPaise, currency)}
+                      Waiting: {formatCurrency(m.pendingPaise, currency)}
                     </p>
                   ) : null}
                 </div>
@@ -440,8 +447,8 @@ function ContributionsTabContent({
 
           {contributions.length === 0 ? (
             <EmptyState
-              title="No contributions yet"
-              description="Record advance payments or pool contributions from trip members here."
+              title="No money collected yet"
+              description="Record advance cash or UPI deposits from friends into your shared trip fund here."
               icon={<HandCoins className="h-6 w-6" />}
             />
           ) : (
@@ -470,7 +477,7 @@ function ContributionsTabContent({
                           ) : (
                             <Clock className="h-3 w-3" />
                           )}
-                          {c.status === "verified" ? "Verified" : "Pending"}
+                          {c.status === "verified" ? "Confirmed" : "Waiting"}
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -504,7 +511,7 @@ function ContributionsTabContent({
                           }}
                           className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
                         >
-                          {c.status === "verified" ? "Mark Pending" : "Verify"}
+                          {c.status === "verified" ? "Mark Unconfirmed" : "Confirm"}
                         </button>
                       ) : null}
                       {canDelete ? (
@@ -831,7 +838,7 @@ export default function TripContributionsPage() {
   const { userProfile } = useAuth();
 
   return (
-    <TripShell subtitle="Member contributions and multi-installment agency payment tracker.">
+    <TripShell subtitle="Collect advance trip money from friends and track travel agency payments.">
       {({ trip, members, isTripAdmin }) =>
         userProfile ? (
           <ContributionsTabContent

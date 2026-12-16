@@ -315,11 +315,11 @@ export function ExpenseFormPanel({
 
         <div className="sm:col-span-2">
           <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-            Receipt Link (Optional — Google Drive / photo URL; no paid storage needed)
+            Receipt Link (Optional)
           </label>
           <input
             type="url"
-            placeholder="https://drive.google.com/..."
+            placeholder="Paste a Google Drive or photo link if you have a bill"
             value={receiptUrl}
             onChange={(e) => setReceiptUrl(e.target.value)}
             className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -331,14 +331,14 @@ export function ExpenseFormPanel({
       <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
-            Split Method
+            How should this bill be split?
           </span>
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                { id: "equal", label: "1. Equal (All)" },
-                { id: "selected", label: "2. Selected Members" },
-                { id: "custom", label: "3. Custom Amounts" },
+                { id: "equal", label: "Split Equally (Everyone)" },
+                { id: "selected", label: "Only Some Friends" },
+                { id: "custom", label: "Enter Exact Amounts" },
               ] as Array<{ id: SplitType; label: string }>
             ).map((opt) => (
               <button

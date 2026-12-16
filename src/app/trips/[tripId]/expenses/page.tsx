@@ -42,7 +42,7 @@ export default function TripExpensesPage() {
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
 
   return (
-    <TripShell subtitle="Track expenses in integer paise, inspect spending charts, and settle balances.">
+    <TripShell subtitle="Record money spent on the trip, view charts, and see who owes whom.">
       {({ trip, members, expenses, myMember, isTripAdmin }) => {
         const totalSpentPaise = expenses.reduce((sum, e) => sum + e.amountPaise, 0);
         const remainingPaise = trip.estimatedBudgetPaise - totalSpentPaise;
@@ -75,6 +75,13 @@ export default function TripExpensesPage() {
 
         return (
           <div className="space-y-6">
+            {/* Simple beginner guide */}
+            <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs text-blue-950 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+              <strong>How Expenses work:</strong> Add bills actually spent on the trip
+              (hotel, food, cab, tickets). Pick who paid and who shared it—then open{" "}
+              <strong>Who Owes Whom</strong> to see the easiest way to settle up.
+            </div>
+
             {/* Summary cards */}
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -109,7 +116,7 @@ export default function TripExpensesPage() {
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Entries
+                  Total Bills
                 </p>
                 <p className="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
                   {expenses.length}
@@ -130,7 +137,7 @@ export default function TripExpensesPage() {
                   }`}
                 >
                   <ReceiptIndianRupee className="h-3.5 w-3.5" />
-                  Expenses ({expenses.length})
+                  All Bills ({expenses.length})
                 </button>
                 <button
                   type="button"
@@ -142,7 +149,7 @@ export default function TripExpensesPage() {
                   }`}
                 >
                   <BarChart3 className="h-3.5 w-3.5" />
-                  Charts
+                  Spending Breakdown
                 </button>
                 <button
                   type="button"
@@ -154,7 +161,7 @@ export default function TripExpensesPage() {
                   }`}
                 >
                   <Scale className="h-3.5 w-3.5" />
-                  Final Settlement
+                  Who Owes Whom
                 </button>
               </div>
 
