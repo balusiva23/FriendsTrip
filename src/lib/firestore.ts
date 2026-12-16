@@ -19,6 +19,7 @@ import type {
   AgencyPaymentInstallment,
   Announcement,
   AppNotification,
+  ChatMessage,
   Contribution,
   CurrencyCode,
   Expense,
@@ -854,4 +855,239 @@ export async function deleteAgencyBooking(
 ): Promise<void> {
   const db = requireDb();
   await deleteDoc(doc(db, "trips", tripId, "agencyBookings", bookingId));
+}
+
+// ==========================================
+// PHASE 3: GROUP CHAT & IMPORTANT UPDATES
+// ==========================================
+
+export function subscribeToTripMessages(
+  tripId: string,
+  callback: (messages: ChatMessage[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const db = getFirebaseDb();
+  if (!db) {
+    callback([]);
+    return () => {};
+  }
+
+  return onSnapshot(
+    collection(db, "trips", tripId, "messages"),
+    (snapshot) => {
+      const messages = snapshot.docs
+        .map((d) => ({ ...(d.data() as ChatMessage), id: d.id }))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      callback(messages);
+    },
+    (error) => onError?.(error)
+  );
+}
+
+export async function sendChatMessage(
+  trip: Trip,
+  sender: UserProfile,
+  members: TripMember[],
+  input: {
+    text: string;
+    attachmentUrl?: string;
+    attachmentName?: string;
+    attachmentType?: "image" | "document";
+    replyTo?: ChatMessage | null;
+    notifyMembers?: boolean;
+  }
+): Promise<string> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+  const msgRef = doc(collection(db, "trips", trip.id, "messages"));
+
+  const message: ChatMessage = {
+    id: msgRef.id,
+    tripId: trip.id,
+    senderId: sender.uid,
+    senderName: sender.displayName,
+    senderPhotoURL: sender.photoURL,
+    text: input.text.trim(),
+    ...(input.attachmentUrl?.trim()
+      ? {
+          attachmentUrl: input.attachmentUrl.trim(),
+          attachmentName: input.attachmentName?.trim() || "Attachment",
+          attachmentType: input.attachmentType || "document",
+        }
+      : {}),
+    ...(input.replyTo
+      ? {
+          replyToId: input.replyTo.id,
+          replyToText: input.replyTo.text.slice(0, 120),
+          replyToSenderName: input.replyTo.senderName,
+        }
+      : {}),
+    isPinned: false,
+    isEdited: false,
+    isDeleted: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const batch = writeBatch(db);
+  batch.set(msgRef, message);
+
+  if (input.notifyMembers) {
+    for (const m of members) {
+      if (m.uid === sender.uid) continue;
+      const notifRef = doc(collection(db, "users", m.uid, "notifications"));
+      const notif: AppNotification = {
+        id: notifRef.id,
+        userId: m.uid,
+        tripId: trip.id,
+        tripName: trip.name,
+        type: "message",
+        title: `New message in ${trip.name}`,
+        body: `${sender.displayName}: ${input.text.trim().slice(0, 90)}`,
+        isRead: false,
+        link: `/trips/${trip.id}/chat`,
+        createdAt: now,
+      };
+      batch.set(notifRef, notif);
+    }
+  }
+
+  await batch.commit();
+  return msgRef.id;
+}
+
+export async function editChatMessage(
+  tripId: string,
+  messageId: string,
+  newText: string
+): Promise<void> {
+  const db = requireDb();
+  await updateDoc(doc(db, "trips", tripId, "messages", messageId), {
+    text: newText.trim(),
+    isEdited: true,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function softDeleteChatMessage(
+  tripId: string,
+  messageId: string
+): Promise<void> {
+  const db = requireDb();
+  await updateDoc(doc(db, "trips", tripId, "messages", messageId), {
+    text: "This message was deleted.",
+    attachmentUrl: "",
+    attachmentName: "",
+    isDeleted: true,
+    isPinned: false,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function hardDeleteChatMessage(
+  tripId: string,
+  messageId: string
+): Promise<void> {
+  const db = requireDb();
+  await deleteDoc(doc(db, "trips", tripId, "messages", messageId));
+}
+
+export async function togglePinChatMessage(
+  tripId: string,
+  messageId: string,
+  isPinned: boolean
+): Promise<void> {
+  const db = requireDb();
+  await updateDoc(doc(db, "trips", tripId, "messages", messageId), {
+    isPinned,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function createAnnouncement(
+  trip: Trip,
+  author: UserProfile,
+  members: TripMember[],
+  input: {
+    title: string;
+    body: string;
+    isImportant: boolean;
+    isPinned: boolean;
+    notifyAll: boolean;
+  }
+): Promise<string> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+  const annRef = doc(collection(db, "trips", trip.id, "announcements"));
+
+  const announcement: Announcement = {
+    id: annRef.id,
+    tripId: trip.id,
+    title: input.title.trim(),
+    body: input.body.trim(),
+    isImportant: input.isImportant,
+    isPinned: input.isPinned,
+    readBy: [author.uid],
+    createdBy: author.uid,
+    createdByName: author.displayName,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const batch = writeBatch(db);
+  batch.set(annRef, announcement);
+
+  if (input.notifyAll) {
+    for (const m of members) {
+      if (m.uid === author.uid) continue;
+      const notifRef = doc(collection(db, "users", m.uid, "notifications"));
+      const notif: AppNotification = {
+        id: notifRef.id,
+        userId: m.uid,
+        tripId: trip.id,
+        tripName: trip.name,
+        type: "announcement",
+        title: `${input.isImportant ? "[Important] " : ""}${input.title.trim()}`,
+        body: `${trip.name} • ${input.body.trim().slice(0, 100)}`,
+        isRead: false,
+        link: `/trips/${trip.id}/updates`,
+        createdAt: now,
+      };
+      batch.set(notifRef, notif);
+    }
+  }
+
+  await batch.commit();
+  return annRef.id;
+}
+
+export async function togglePinAnnouncement(
+  tripId: string,
+  announcementId: string,
+  isPinned: boolean
+): Promise<void> {
+  const db = requireDb();
+  await updateDoc(doc(db, "trips", tripId, "announcements", announcementId), {
+    isPinned,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function markAnnouncementRead(
+  tripId: string,
+  announcementId: string,
+  uid: string
+): Promise<void> {
+  const db = requireDb();
+  await updateDoc(doc(db, "trips", tripId, "announcements", announcementId), {
+    readBy: arrayUnion(uid),
+  });
+}
+
+export async function deleteAnnouncement(
+  tripId: string,
+  announcementId: string
+): Promise<void> {
+  const db = requireDb();
+  await deleteDoc(doc(db, "trips", tripId, "announcements", announcementId));
 }

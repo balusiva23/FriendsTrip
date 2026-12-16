@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -54,12 +54,43 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const { userProfile, loading, logout } = useAuth();
-  const { unreadCount } = useNotifications(userProfile?.uid);
+  const { notifications, unreadCount } = useNotifications(userProfile?.uid);
+  const seenNotifIdsRef = useRef<Set<string> | null>(null);
   const isDark = useSyncExternalStore(
     subscribeTheme,
     getThemeSnapshot,
     getServerThemeSnapshot
   );
+
+  useEffect(() => {
+    if (!userProfile) {
+      seenNotifIdsRef.current = null;
+      return;
+    }
+    if (seenNotifIdsRef.current === null) {
+      seenNotifIdsRef.current = new Set(notifications.map((n) => n.id));
+      return;
+    }
+
+    for (const item of notifications) {
+      if (!seenNotifIdsRef.current.has(item.id)) {
+        seenNotifIdsRef.current.add(item.id);
+        if (!item.isRead) {
+          toast.info(item.title, { description: item.body });
+          if (
+            typeof Notification !== "undefined" &&
+            Notification.permission === "granted"
+          ) {
+            try {
+              new Notification(item.title, { body: item.body });
+            } catch {
+              // Ignore browser notification errors in restricted contexts
+            }
+          }
+        }
+      }
+    }
+  }, [notifications, userProfile]);
 
   useEffect(() => {
     if (!loading && !userProfile) {

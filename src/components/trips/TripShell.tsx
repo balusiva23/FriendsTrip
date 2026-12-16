@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense } from "react";
+import React, { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import {
@@ -16,9 +16,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useTripData } from "@/hooks/useTripData";
+import { subscribeToTripMessages } from "@/lib/firestore";
 import { AppShell } from "@/components/layout/AppShell";
 import { ErrorState, LoadingState } from "@/components/ui/StateViews";
-import type { Announcement, Expense, Trip, TripMember, TripRole } from "@/types";
+import type { Announcement, ChatMessage, Expense, Trip, TripMember, TripRole } from "@/types";
 
 export interface TripRenderProps {
   trip: Trip;
@@ -57,15 +58,53 @@ function TripShellInner({
     error,
   } = useTripData(tripId, userProfile?.uid);
 
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const storageKey =
+    tripId && myMember ? `friendstrip-chat-read-${tripId}-${myMember.uid}` : "";
+
+  const chatReadAt = useSyncExternalStore(
+    (cb) => {
+      window.addEventListener("storage", cb);
+      window.addEventListener("friendstrip-chat-read", cb);
+      return () => {
+        window.removeEventListener("storage", cb);
+        window.removeEventListener("friendstrip-chat-read", cb);
+      };
+    },
+    () => (storageKey ? window.localStorage.getItem(storageKey) || "" : ""),
+    () => ""
+  );
+
+  useEffect(() => {
+    if (!tripId || !myMember) return;
+    const unsub = subscribeToTripMessages(tripId, setChatMessages);
+    return () => unsub();
+  }, [tripId, myMember]);
+
+  const unreadChatCount = useMemo(() => {
+    if (pathname === `/trips/${tripId}/chat` || !myMember) return 0;
+    return chatMessages.filter(
+      (m) =>
+        m.senderId !== myMember.uid &&
+        !m.isDeleted &&
+        (!chatReadAt || m.createdAt > chatReadAt)
+    ).length;
+  }, [chatMessages, chatReadAt, myMember, pathname, tripId]);
+
+  const unreadUpdatesCount = useMemo(() => {
+    if (!myMember) return 0;
+    return announcements.filter((a) => !a.readBy?.includes(myMember.uid)).length;
+  }, [announcements, myMember]);
+
   const tabs = [
-    { href: `/trips/${tripId}`, label: "Overview", icon: LayoutGrid },
-    { href: `/trips/${tripId}/expenses`, label: "Expenses", icon: ReceiptIndianRupee },
-    { href: `/trips/${tripId}/contributions`, label: "Contributions", icon: HandCoins },
-    { href: `/trips/${tripId}/chat`, label: "Chat", icon: MessageSquare },
-    { href: `/trips/${tripId}/updates`, label: "Updates", icon: BellRing },
-    { href: `/trips/${tripId}/documents`, label: "Documents", icon: FileText },
-    { href: `/trips/${tripId}/notes`, label: "Notes & Calc", icon: StickyNote },
-    { href: `/trips/${tripId}/members`, label: "Members", icon: Users },
+    { href: `/trips/${tripId}`, label: "Overview", icon: LayoutGrid, badge: 0 },
+    { href: `/trips/${tripId}/expenses`, label: "Expenses", icon: ReceiptIndianRupee, badge: 0 },
+    { href: `/trips/${tripId}/contributions`, label: "Contributions", icon: HandCoins, badge: 0 },
+    { href: `/trips/${tripId}/chat`, label: "Chat", icon: MessageSquare, badge: unreadChatCount },
+    { href: `/trips/${tripId}/updates`, label: "Updates", icon: BellRing, badge: unreadUpdatesCount },
+    { href: `/trips/${tripId}/documents`, label: "Documents", icon: FileText, badge: 0 },
+    { href: `/trips/${tripId}/notes`, label: "Notes & Calc", icon: StickyNote, badge: 0 },
+    { href: `/trips/${tripId}/members`, label: "Members", icon: Users, badge: 0 },
   ];
 
   return (
@@ -103,6 +142,17 @@ function TripShellInner({
               >
                 <Icon className="h-3.5 w-3.5" />
                 {tab.label}
+                {tab.badge > 0 ? (
+                  <span
+                    className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                ) : null}
               </Link>
             );
           })}
