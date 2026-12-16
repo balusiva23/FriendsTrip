@@ -2,91 +2,103 @@
 
 **Plan Together. Travel Together.**
 
-FriendsTrip is a private group trip planner built for friends to organize trips, manage budgets, track expenses accurately, coordinate payments, and stay updated in one place.
+FriendsTrip is a private group trip planner built for friends to plan trips, track budgets, split expenses accurately in integer minor units, manage advance contributions & agency payments, chat in real time, share updates, store tickets/notes, and export reports.
 
 ---
 
 ## Tech Stack (Strictly ₹0 Free-Tier Compatible)
 
 - **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS, Lucide React
-- **Forms & Validation:** React Hook Form + Zod
-- **Notifications & Dates:** Sonner + date-fns
-- **Backend:** Firebase Authentication (Google Sign-In) + Cloud Firestore (Spark Free Plan)
-- **Future Mobile Ready:** Pure TypeScript domain types (`src/types/`) and currency/date utilities (`src/utils/`) designed for reuse in React Native + Expo.
+- **Forms & Charts:** React Hook Form, Zod, Recharts
+- **Exports & Notifications:** jsPDF, ExcelJS, Sonner, date-fns
+- **Backend:** Firebase Authentication (Google Sign-In) + Cloud Firestore (Spark Plan)
+- **Future Mobile Ready:** Pure TypeScript domain types (`src/types/`) and currency/date/finance/backup utilities (`src/utils/`) have zero DOM dependencies and can be reused in React Native + Expo.
+
+---
+
+## Free-Tier Quotas & Limitations (Verified)
+
+1. **Firebase Spark Plan (No-Cost — ₹0, no billing card required):**
+   - **Firestore Database:** 1 GiB storage, 50,000 reads/day, 20,000 writes/day, 20,000 deletes/day, 10 GiB/month network egress. Requests are blocked cleanly if a daily limit is exceeded (no surprise charges).
+   - **Firebase Cloud Storage:** Creating a Storage bucket on new Firebase projects generally requires upgrading to the pay-as-you-go **Blaze** plan. To keep this app strictly ₹0 without billing activation, **Cloud Storage is skipped**. Instead:
+     - **Documents & Chat Attachments** support shareable cloud links (Google Drive, Dropbox, ticket URLs) stored in Firestore.
+     - **This Device Only** local files are stored in the browser's `IndexedDB` and are clearly labelled as **not backed up to the cloud**.
+   - **Automated Firestore Backups / PITR:** Require Blaze. Use the built-in **Download JSON Backup** & **Restore Backup** tools instead.
+2. **WhatsApp Integration:**
+   - Direct 2-way WhatsApp group chat syncing is **not** available for ₹0 personal apps (WhatsApp Business API does not read personal friend group chats and requires paid BSP/business setup).
+   - FriendsTrip provides **one-click WhatsApp sharing** (`wa.me`) for trip invitations, important updates, expense settlement summaries, and document links (always with user confirmation).
+3. **Rule-Based Trip Assistant:**
+   - Runs 100% locally in your browser using your authorized trip data—no paid AI APIs.
+4. **Vercel Hobby Plan (Optional Free Hosting):**
+   - Strictly for **personal, non-commercial** projects.
+   - Limits: **100 GB Fast Data Transfer/month**, **10 GB Fast Origin Transfer/month**, and **1,000,000 CDN requests/month**. Projects exceeding limits are paused until the next cycle (no automatic overage charges).
 
 ---
 
 ## Local Development Setup
 
-### 1. Install dependencies
+### 1. Install Dependencies
 
 ```bash
 npm install
 ```
 
-### 2. Create a Firebase Project (Free Spark Plan — ₹0)
+### 2. Create a Firebase Project (Spark Plan — ₹0)
 
-1. Go to [https://console.firebase.google.com/](https://console.firebase.google.com/) and click **Create a project**.
-2. Name it `friendstrip` (or any name you prefer). You can keep Google Analytics off or on. **Stay on the Spark (No-cost) plan — do not activate billing.**
-3. In **Project Overview**, click the **Web (`</>`)** icon to register a web app (nickname: `FriendsTrip Web`).
-4. Copy the `firebaseConfig` values shown on screen.
-5. In the left sidebar, open **Build → Authentication → Get started**:
-   - Under **Sign-in method**, enable **Google**.
-   - Under **Settings → Authorized domains**, ensure `localhost` is listed (it is included by default).
-6. In the left sidebar, open **Build → Firestore Database → Create database**:
-   - Choose a region near you (e.g., `asia-south1 (Mumbai)`).
-   - Start in **Production mode**.
-7. Open **Firestore Database → Rules** and paste the contents of `firebase/firestore.rules`, then click **Publish**.
-8. **Note about Firebase Cloud Storage:** Creating a Storage bucket in new Firebase projects may ask to upgrade to the Blaze (pay-as-you-go) billing plan. To keep this project strictly ₹0 without billing activation, **skip Firebase Storage** — FriendsTrip uses Firestore for data and supports user-managed document links & local exports instead.
+1. Open [https://console.firebase.google.com/](https://console.firebase.google.com/) and create a project on the **Spark (No-cost)** plan (do not activate billing).
+2. In **Project Overview**, register a **Web (`</>`)** app and copy the `firebaseConfig` values.
+3. Go to **Build → Authentication → Get started → Sign-in method** and enable **Google**.
+4. Go to **Build → Firestore Database → Create database**, choose a nearby region (e.g., `asia-south1`), and start in **Production mode**.
+5. Open **Firestore Database → Rules**, copy the entire contents of `firebase/firestore.rules`, paste it in, and click **Publish**.
 
-### 3. Configure Environment Variables
+### 3. Configure `.env.local`
 
-1. Copy `.env.example` to `.env.local`:
-   ```powershell
-   Copy-Item .env.example .env.local
-   ```
-2. Fill in the `NEXT_PUBLIC_FIREBASE_*` values from your Firebase Web App config.
-3. **Never commit `.env.local`** (it is ignored by `.gitignore`) and **never put private service-account keys** in frontend code.
+```powershell
+Copy-Item .env.example .env.local
+```
 
-### 4. Start the App
+Fill in the 6 `NEXT_PUBLIC_FIREBASE_*` values from your Firebase Web App config. **Never commit `.env.local` and never place private service-account keys in frontend code.**
+
+### 4. Run Locally
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
-## Project Structure
+## Free Deployment Guide (GitHub + Vercel Hobby)
 
-```text
-src/
-  app/
-    login/                 # Google Sign-In
-    dashboard/             # Overview, countdown, metrics, recent activity
-    trips/
-      page.tsx             # My Trips & Join with Invite Code
-      create/              # Create a new private trip
-      [tripId]/
-        page.tsx           # Trip overview, countdown, invite sharing
-        members/           # Roles (Primary Admin, Co-Admin, Member) & invites
-        expenses/          # Phase 2
-        contributions/     # Phase 2
-        chat/              # Phase 3
-        updates/           # Phase 3
-        documents/         # Phase 4
-        notes/             # Phase 4
-    notifications/         # In-app notifications
-    profile/               # User profile & UPI ID
-    settings/              # Theme, browser notifications, backend status
-  components/              # Reusable UI, layout shell, trip components
-  context/                 # AuthContext
-  hooks/                   # Real-time Firestore hooks
-  lib/                     # firebase.ts, auth.ts, firestore.ts
-  types/                   # Shared TypeScript interfaces
-  utils/                   # Integer-paise currency, dates, invite helpers
-firebase/
-  firestore.rules          # Backend security rules
-  firestore.indexes.json   # Firestore composite index definitions
-```
+1. Push your repository to a **free GitHub repository** (verify `git status` never includes `.env.local`).
+2. Create a free **Vercel Hobby** account at [https://vercel.com/](https://vercel.com/) (sign in with GitHub).
+3. Click **Add New → Project**, import your GitHub repository, and select the **Hobby** plan.
+4. In Vercel's **Environment Variables** section, add the 6 `NEXT_PUBLIC_FIREBASE_*` variables from your `.env.local`.
+5. Click **Deploy**.
+6. After Vercel gives you a live URL (e.g. `https://friendstrip.vercel.app`), open **Firebase Console → Authentication → Settings → Authorized domains → Add domain** and add your Vercel domain so Google Sign-In works in production.
+
+---
+
+## 3-Account End-to-End Test Checklist
+
+Test with **3 separate Gmail accounts** (Friend A, Friend B, Friend C):
+
+1. **Friend A (Primary Admin):**
+   - Sign in with Google, create a trip, verify Primary Admin badge and Trip Countdown.
+   - Copy the invitation link/code.
+2. **Friend B (Member → Co-Admin):**
+   - Sign in with Gmail B and join using the invitation code.
+   - Add an equal/selected/custom expense, edit it, and confirm edit history is recorded.
+   - Send chat messages, reply, edit, and verify real-time sync on Friend A's screen.
+   - Verify Friend A can promote Friend B to Co-Admin and publish an Important Update.
+3. **Friend C (Member):**
+   - Sign in with Gmail C and join using the invitation code.
+   - Add a contribution (starts as Waiting Confirmation) and verify Friend A can confirm it.
+   - Add an agency booking + multiple installment payments.
+   - Add a shared document link, note, and reminder.
+4. **Access & Calculation Checks:**
+   - Confirm a non-member Gmail account cannot open `/trips/[tripId]`.
+   - Confirm **Who Owes Whom** matches manual calculation to the exact rupee/paisa.
+   - Export **PDF**, **Excel (.xlsx)**, and **JSON Backup**, and test restoring the JSON backup as a new trip.
+   - Test responsive layout in mobile browser view (bottom navigation bar).

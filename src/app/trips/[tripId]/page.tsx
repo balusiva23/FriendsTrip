@@ -13,12 +13,47 @@ import {
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useTripContributions } from "@/hooks/useTripContributions";
 import { TripShell } from "@/components/trips/TripShell";
 import { TripCountdownCard } from "@/components/trips/TripCountdownCard";
+import { TripExportsAndBackup } from "@/components/trips/TripExportsAndBackup";
+import { TripAssistantCard } from "@/components/trips/TripAssistantCard";
 import { UserAvatar } from "@/components/ui/StateViews";
 import { updateTripDetails } from "@/lib/firestore";
 import { formatCurrency, fromMinorUnits, SUPPORTED_CURRENCIES, toMinorUnits } from "@/utils/currency";
-import type { CurrencyCode, Trip } from "@/types";
+import type { Announcement, CurrencyCode, Expense, Trip, TripMember } from "@/types";
+
+function TripOverviewTools({
+  trip,
+  members,
+  expenses,
+  announcements,
+}: {
+  trip: Trip;
+  members: TripMember[];
+  expenses: Expense[];
+  announcements: Announcement[];
+}) {
+  const { contributions, bookings } = useTripContributions(trip.id, true);
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <TripExportsAndBackup
+        trip={trip}
+        members={members}
+        expenses={expenses}
+        announcements={announcements}
+      />
+      <TripAssistantCard
+        trip={trip}
+        members={members}
+        expenses={expenses}
+        contributions={contributions}
+        bookings={bookings}
+      />
+    </div>
+  );
+}
 
 function EditTripForm({
   trip,
@@ -418,6 +453,13 @@ export default function TripOverviewPage() {
                 )}
               </div>
             </div>
+
+            <TripOverviewTools
+              trip={trip}
+              members={members}
+              expenses={expenses}
+              announcements={announcements}
+            />
           </div>
         );
       }}

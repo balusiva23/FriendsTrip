@@ -11,7 +11,9 @@
   "dependencies": {
     "@hookform/resolvers": "^7.0.21",
     "date-fns": "^4.4.0",
+    "exceljs": "^4.4.0",
     "firebase": "^13.5.1",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.93.0",
     "next": "16.5.2",
     "react": "19.3.1",

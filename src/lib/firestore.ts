@@ -1327,3 +1327,146 @@ export async function deleteTripReminder(
   const db = requireDb();
   await deleteDoc(doc(db, "trips", tripId, "reminders", reminderId));
 }
+
+export async function restoreTripFromBackup(
+  backup: {
+    trip: {
+      name: string;
+      destination: string;
+      startDate: string;
+      endDate: string;
+      description?: string;
+      coverImage?: string;
+      currency: CurrencyCode;
+      estimatedBudgetPaise: number;
+    };
+    expenses: Array<Record<string, unknown>>;
+    contributions: Array<Record<string, unknown>>;
+    agencyBookings: Array<Record<string, unknown>>;
+    documents: Array<Record<string, unknown>>;
+    notes: Array<Record<string, unknown>>;
+    reminders: Array<Record<string, unknown>>;
+  },
+  creator: UserProfile
+): Promise<{ tripId: string }> {
+  const db = requireDb();
+  const { tripId } = await createTrip(
+    {
+      name: `${backup.trip.name} (Restored)`,
+      destination: backup.trip.destination,
+      startDate: backup.trip.startDate,
+      endDate: backup.trip.endDate,
+      description: backup.trip.description || "",
+      coverImage: backup.trip.coverImage || "",
+      currency: backup.trip.currency,
+      estimatedBudgetPaise: backup.trip.estimatedBudgetPaise,
+    },
+    creator
+  );
+
+  const now = new Date().toISOString();
+  const ops: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
+
+  for (const exp of backup.expenses) {
+    const amountPaise = Number(exp.amountPaise);
+    if (!Number.isInteger(amountPaise) || amountPaise <= 0) continue;
+    const ref = doc(collection(db, "trips", tripId, "expenses"));
+    ops.push({
+      ref,
+      data: {
+        ...exp,
+        id: ref.id,
+        tripId,
+        createdBy: creator.uid,
+        updatedAt: now,
+      },
+    });
+  }
+
+  for (const c of backup.contributions) {
+    const amountPaise = Number(c.amountPaise);
+    if (!Number.isInteger(amountPaise) || amountPaise <= 0) continue;
+    const ref = doc(collection(db, "trips", tripId, "contributions"));
+    ops.push({
+      ref,
+      data: {
+        ...c,
+        id: ref.id,
+        tripId,
+        createdBy: creator.uid,
+        updatedAt: now,
+      },
+    });
+  }
+
+  for (const b of backup.agencyBookings) {
+    const pkg = Number(b.packageAmountPaise);
+    const adv = Number(b.advancePaidPaise);
+    if (!Number.isInteger(pkg) || pkg < 0 || !Number.isInteger(adv) || adv < 0) continue;
+    const ref = doc(collection(db, "trips", tripId, "agencyBookings"));
+    ops.push({
+      ref,
+      data: {
+        ...b,
+        id: ref.id,
+        tripId,
+        createdBy: creator.uid,
+        updatedAt: now,
+      },
+    });
+  }
+
+  for (const docItem of backup.documents) {
+    if (docItem.storageMode === "local_only") continue;
+    const ref = doc(collection(db, "trips", tripId, "documents"));
+    ops.push({
+      ref,
+      data: {
+        ...docItem,
+        id: ref.id,
+        tripId,
+        uploadedBy: creator.uid,
+        uploadedByName: creator.displayName,
+      },
+    });
+  }
+
+  for (const n of backup.notes) {
+    const ref = doc(collection(db, "trips", tripId, "notes"));
+    ops.push({
+      ref,
+      data: {
+        ...n,
+        id: ref.id,
+        tripId,
+        updatedBy: creator.uid,
+        updatedByName: creator.displayName,
+        updatedAt: now,
+      },
+    });
+  }
+
+  for (const r of backup.reminders) {
+    const ref = doc(collection(db, "trips", tripId, "reminders"));
+    ops.push({
+      ref,
+      data: {
+        ...r,
+        id: ref.id,
+        tripId,
+        createdBy: creator.uid,
+      },
+    });
+  }
+
+  // Commit in chunks of 400 to stay safely below Firestore's 500-op batch limit
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const item of ops.slice(i, i + 400)) {
+      batch.set(item.ref, item.data);
+    }
+    await batch.commit();
+  }
+
+  return { tripId };
+}
