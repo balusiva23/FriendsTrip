@@ -21,6 +21,7 @@ import { TripAssistantCard } from "@/components/trips/TripAssistantCard";
 import { UserAvatar } from "@/components/ui/StateViews";
 import { updateTripDetails } from "@/lib/firestore";
 import { formatCurrency, fromMinorUnits, SUPPORTED_CURRENCIES, toMinorUnits } from "@/utils/currency";
+import { computeTotalSpentPaise } from "@/utils/finance";
 import type { Announcement, CurrencyCode, Expense, Trip, TripMember } from "@/types";
 
 function TripOverviewTools({
@@ -221,7 +222,7 @@ export default function TripOverviewPage() {
   return (
     <TripShell>
       {({ trip, members, expenses, announcements, myRole, isTripAdmin }) => {
-        const totalSpentPaise = expenses.reduce((sum, e) => sum + (e.amountPaise || 0), 0);
+        const totalSpentPaise = computeTotalSpentPaise(expenses);
         const remainingPaise = trip.estimatedBudgetPaise - totalSpentPaise;
         const inviteUrl =
           typeof window !== "undefined"

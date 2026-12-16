@@ -8,6 +8,7 @@ import {
   computeContributionSummary,
   computeMemberBalances,
   computeMinimalSettlements,
+  computeTotalSpentPaise,
   EXPENSE_CATEGORIES,
 } from "@/utils/finance";
 import type {
@@ -39,7 +40,7 @@ function answerTripQuestion(
 ): string {
   const q = question.trim().toLowerCase();
   const { trip, members, expenses, contributions, bookings } = data;
-  const totalSpent = expenses.reduce((s, e) => s + e.amountPaise, 0);
+  const totalSpent = computeTotalSpentPaise(expenses);
   const remaining = trip.estimatedBudgetPaise - totalSpent;
 
   if (!q) return "Ask a question about your trip budget, expenses, contributions, or agency payments.";

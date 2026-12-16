@@ -5,6 +5,7 @@ import {
   computeContributionSummary,
   computeMemberBalances,
   computeMinimalSettlements,
+  computeTotalSpentPaise,
   getCategoryLabel,
   getPaymentModeLabel,
 } from "@/utils/finance";
@@ -90,7 +91,7 @@ export function exportTripToPdf(payload: TripExportPayload): void {
   y += 8;
 
   // 1. Summary
-  const totalSpentPaise = expenses.reduce((s, e) => s + e.amountPaise, 0);
+  const totalSpentPaise = computeTotalSpentPaise(expenses);
   const remainingPaise = trip.estimatedBudgetPaise - totalSpentPaise;
   const contribSummary = computeContributionSummary(members, contributions);
 
@@ -130,12 +131,13 @@ export function exportTripToPdf(payload: TripExportPayload): void {
   y += 4;
 
   // 3. Expenses
-  writeHeading(`3. Expenses (${expenses.length})`);
-  if (expenses.length === 0) {
+  const billExpenses = expenses.filter((e) => !e.isSettlement);
+  writeHeading(`3. Expenses (${billExpenses.length})`);
+  if (billExpenses.length === 0) {
     doc.text("No expenses recorded.", margin, y);
     y += 6;
   } else {
-    for (const exp of expenses) {
+    for (const exp of billExpenses) {
       ensureSpace(8);
       const line = `${exp.date} | ${exp.title} (${getCategoryLabel(exp.category)}) | Paid by ${exp.paidByName}`;
       doc.text(line.slice(0, 78), margin, y);
@@ -211,7 +213,8 @@ export async function exportTripToExcel(payload: TripExportPayload): Promise<voi
     { header: "Notes", key: "notes", width: 30 },
   ];
   expSheet.getRow(1).font = { bold: true };
-  for (const exp of expenses) {
+  const billExpenses = expenses.filter((e) => !e.isSettlement);
+  for (const exp of billExpenses) {
     expSheet.addRow({
       date: exp.date,
       title: exp.title,
@@ -223,7 +226,7 @@ export async function exportTripToExcel(payload: TripExportPayload): Promise<voi
       notes: exp.notes || "",
     });
   }
-  const totalSpentPaise = expenses.reduce((s, e) => s + e.amountPaise, 0);
+  const totalSpentPaise = computeTotalSpentPaise(expenses);
   const expTotalRow = expSheet.addRow({
     date: "",
     title: "TOTAL EXPENSES",
@@ -319,7 +322,7 @@ export async function exportTripToExcel(payload: TripExportPayload): Promise<voi
 
 export function buildTripWhatsAppExpenseSummary(payload: TripExportPayload): string {
   const { trip, members, expenses } = payload;
-  const totalSpent = expenses.reduce((s, e) => s + e.amountPaise, 0);
+  const totalSpent = computeTotalSpentPaise(expenses);
   const remaining = trip.estimatedBudgetPaise - totalSpent;
   const balances = computeMemberBalances(members, expenses);
   const settlements = computeMinimalSettlements(balances);

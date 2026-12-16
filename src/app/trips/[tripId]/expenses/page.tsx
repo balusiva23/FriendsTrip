@@ -24,6 +24,7 @@ import { formatCurrency } from "@/utils/currency";
 import { formatDisplayDate } from "@/utils/dates";
 import {
   computeMemberBalances,
+  computeTotalSpentPaise,
   EXPENSE_CATEGORIES,
   getCategoryLabel,
   getPaymentModeLabel,
@@ -44,7 +45,8 @@ export default function TripExpensesPage() {
   return (
     <TripShell subtitle="Record money spent on the trip, view charts, and see who owes whom.">
       {({ trip, members, expenses, myMember, isTripAdmin }) => {
-        const totalSpentPaise = expenses.reduce((sum, e) => sum + e.amountPaise, 0);
+        const billExpenses = expenses.filter((e) => !e.isSettlement);
+        const totalSpentPaise = computeTotalSpentPaise(expenses);
         const remainingPaise = trip.estimatedBudgetPaise - totalSpentPaise;
         const balances = computeMemberBalances(members, expenses);
 
@@ -119,7 +121,7 @@ export default function TripExpensesPage() {
                   Total Bills
                 </p>
                 <p className="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
-                  {expenses.length}
+                  {billExpenses.length}
                 </p>
               </div>
             </div>
@@ -204,10 +206,12 @@ export default function TripExpensesPage() {
 
             {activeTab === "settlement" ? (
               <SettlementPanel
+                tripId={trip.id}
                 tripName={trip.name}
                 currency={trip.currency}
                 totalSpentPaise={totalSpentPaise}
                 balances={balances}
+                currentUser={userProfile}
               />
             ) : null}
 
@@ -266,7 +270,7 @@ export default function TripExpensesPage() {
                             <div className="space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-                                  {getCategoryLabel(exp.category)}
+                                  {exp.isSettlement ? "Settlement Payment" : getCategoryLabel(exp.category)}
                                 </span>
                                 <span className="text-xs text-slate-500 dark:text-slate-400">
                                   {formatDisplayDate(exp.date)} •{" "}

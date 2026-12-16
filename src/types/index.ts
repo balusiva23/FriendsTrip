@@ -101,6 +101,7 @@ export interface Expense {
   splits: ExpenseSplit[];
   notes: string;
   receiptUrl?: string;
+  isSettlement?: boolean;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

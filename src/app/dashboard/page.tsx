@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/StateViews";
 import { formatCurrency } from "@/utils/currency";
 import { formatDisplayDate, getTripCountdown } from "@/utils/dates";
+import { computeTotalSpentPaise } from "@/utils/finance";
 import type { Announcement, Expense } from "@/types";
 
 export default function DashboardPage() {
@@ -88,7 +89,7 @@ export default function DashboardPage() {
 
       totalBudgetPaise += trip.estimatedBudgetPaise || 0;
       const tripExpenses = expensesByTrip[trip.id] || [];
-      totalSpentPaise += tripExpenses.reduce((sum, e) => sum + (e.amountPaise || 0), 0);
+      totalSpentPaise += computeTotalSpentPaise(tripExpenses);
     }
 
     return {
@@ -117,7 +118,9 @@ export default function DashboardPage() {
     for (const trip of trips) {
       const list = expensesByTrip[trip.id] || [];
       for (const exp of list) {
-        all.push({ ...exp, tripName: trip.name, currency: trip.currency });
+        if (!exp.isSettlement) {
+          all.push({ ...exp, tripName: trip.name, currency: trip.currency });
+        }
       }
     }
     return all
@@ -236,10 +239,7 @@ export default function DashboardPage() {
           <Link href={`/trips/${featuredTrip.id}`} className="block transition hover:opacity-95">
             <TripCountdownCard
               trip={featuredTrip}
-              totalSpentPaise={(expensesByTrip[featuredTrip.id] || []).reduce(
-                (sum, exp) => sum + (exp.amountPaise || 0),
-                0
-              )}
+              totalSpentPaise={computeTotalSpentPaise(expensesByTrip[featuredTrip.id] || [])}
             />
           </Link>
         ) : null}
@@ -327,10 +327,7 @@ export default function DashboardPage() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {trips.slice(0, 6).map((trip) => {
                 const countdown = getTripCountdown(trip.startDate, trip.endDate);
-                const spent = (expensesByTrip[trip.id] || []).reduce(
-                  (sum, e) => sum + (e.amountPaise || 0),
-                  0
-                );
+                const spent = computeTotalSpentPaise(expensesByTrip[trip.id] || []);
                 return (
                   <Link
                     key={trip.id}

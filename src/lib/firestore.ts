@@ -649,6 +649,47 @@ export async function deleteTripExpense(
   await deleteDoc(doc(db, "trips", tripId, "expenses", expenseId));
 }
 
+export async function recordSettlementPayment(
+  tripId: string,
+  input: {
+    fromUid: string;
+    fromName: string;
+    toUid: string;
+    toName: string;
+    amountPaise: number;
+    paymentMode: PaymentMode;
+  },
+  creator: UserProfile
+): Promise<string> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+  const ref = doc(collection(db, "trips", tripId, "expenses"));
+
+  const settlementEntry: Expense = {
+    id: ref.id,
+    tripId,
+    title: `Settlement: ${input.fromName} paid ${input.toName}`,
+    amountPaise: Math.round(input.amountPaise),
+    category: "miscellaneous",
+    paidBy: input.fromUid,
+    paidByName: input.fromName,
+    date: now.slice(0, 10),
+    paymentMode: input.paymentMode,
+    splitType: "custom",
+    includedMemberIds: [input.toUid],
+    splits: [{ uid: input.toUid, amountPaise: Math.round(input.amountPaise) }],
+    notes: "Recorded settlement payment",
+    isSettlement: true,
+    createdBy: creator.uid,
+    createdAt: now,
+    updatedAt: now,
+    editHistory: [],
+  };
+
+  await setDoc(ref, settlementEntry);
+  return ref.id;
+}
+
 export function subscribeToTripContributions(
   tripId: string,
   callback: (items: Contribution[]) => void,

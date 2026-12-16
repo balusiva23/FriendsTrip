@@ -67,6 +67,7 @@ export interface MemberFinancialBalance {
   displayName: string;
   paidPaise: number;
   sharePaise: number;
+  settlementNetPaise: number;
   netPaise: number; // > 0 => should receive; < 0 => owes
 }
 
@@ -76,6 +77,12 @@ export interface SettlementTransfer {
   toUid: string;
   toName: string;
   amountPaise: number;
+}
+
+export function computeTotalSpentPaise(expenses: Expense[]): number {
+  return expenses
+    .filter((e) => !e.isSettlement)
+    .reduce((sum, e) => sum + (e.amountPaise || 0), 0);
 }
 
 export function computeMemberBalances(
@@ -90,6 +97,7 @@ export function computeMemberBalances(
       displayName: m.displayName,
       paidPaise: 0,
       sharePaise: 0,
+      settlementNetPaise: 0,
       netPaise: 0,
     });
   }
@@ -101,11 +109,16 @@ export function computeMemberBalances(
         displayName: exp.paidByName || "Former Member",
         paidPaise: 0,
         sharePaise: 0,
+        settlementNetPaise: 0,
         netPaise: 0,
       });
     }
     const payer = map.get(exp.paidBy)!;
-    payer.paidPaise += exp.amountPaise;
+    if (exp.isSettlement) {
+      payer.settlementNetPaise += exp.amountPaise;
+    } else {
+      payer.paidPaise += exp.amountPaise;
+    }
 
     for (const split of exp.splits || []) {
       if (!map.has(split.uid)) {
@@ -114,11 +127,16 @@ export function computeMemberBalances(
           displayName: "Former Member",
           paidPaise: 0,
           sharePaise: 0,
+          settlementNetPaise: 0,
           netPaise: 0,
         });
       }
       const participant = map.get(split.uid)!;
-      participant.sharePaise += split.amountPaise;
+      if (exp.isSettlement) {
+        participant.settlementNetPaise -= split.amountPaise;
+      } else {
+        participant.sharePaise += split.amountPaise;
+      }
     }
   }
 
@@ -126,7 +144,7 @@ export function computeMemberBalances(
   for (const entry of map.values()) {
     result.push({
       ...entry,
-      netPaise: entry.paidPaise - entry.sharePaise,
+      netPaise: entry.paidPaise - entry.sharePaise + entry.settlementNetPaise,
     });
   }
 
@@ -185,6 +203,7 @@ export function computeCategoryTotals(expenses: Expense[]) {
     totals.set(cat.value, 0);
   }
   for (const exp of expenses) {
+    if (exp.isSettlement) continue;
     totals.set(exp.category, (totals.get(exp.category) ?? 0) + exp.amountPaise);
   }
 

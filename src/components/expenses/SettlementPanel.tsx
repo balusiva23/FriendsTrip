@@ -1,31 +1,78 @@
 "use client";
 
-import React from "react";
-import { ArrowRight, CheckCircle2, Copy, MessageCircle, Scale } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Copy,
+  MessageCircle,
+  Scale,
+  Smartphone,
+} from "lucide-react";
 import { toast } from "sonner";
-import { formatCurrency } from "@/utils/currency";
+import { getUserProfile } from "@/lib/auth";
+import { recordSettlementPayment } from "@/lib/firestore";
+import { formatCurrency, fromMinorUnits } from "@/utils/currency";
 import {
   computeMinimalSettlements,
   type MemberFinancialBalance,
 } from "@/utils/finance";
-import type { CurrencyCode } from "@/types";
+import type { CurrencyCode, PaymentMode, UserProfile } from "@/types";
 
 export function SettlementPanel({
+  tripId,
   tripName,
   currency,
   totalSpentPaise,
   balances,
+  currentUser,
 }: {
+  tripId: string;
   tripName: string;
   currency: CurrencyCode;
   totalSpentPaise: number;
   balances: MemberFinancialBalance[];
+  currentUser?: UserProfile | null;
 }) {
   const settlements = computeMinimalSettlements(balances);
+  const recipientKey = Array.from(new Set(settlements.map((s) => s.toUid)))
+    .sort()
+    .join(",");
+  const [upiByUid, setUpiByUid] = useState<Record<string, string>>({});
+  const [payModeByKey, setPayModeByKey] = useState<Record<string, PaymentMode>>({});
+  const [settlingKey, setSettlingKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const recipientIds = recipientKey ? recipientKey.split(",") : [];
+    if (recipientIds.length === 0) return;
+
+    let cancelled = false;
+    Promise.all(
+      recipientIds.map(async (uid) => {
+        const profile = await getUserProfile(uid);
+        return [uid, profile?.upiId?.trim() || ""] as const;
+      })
+    )
+      .then((entries) => {
+        if (cancelled) return;
+        const map: Record<string, string> = {};
+        for (const [uid, upi] of entries) {
+          if (upi) map[uid] = upi;
+        }
+        setUpiByUid(map);
+      })
+      .catch(() => {
+        // Non-blocking: UPI lookup is optional
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [recipientKey]);
 
   const buildSummaryText = () => {
     const lines = [
-      `*${tripName} — Final Settlement*`,
+      `*${tripName} — Who Owes Whom*`,
       `Total Expenses: ${formatCurrency(totalSpentPaise, currency)}`,
       "",
     ];
@@ -33,10 +80,13 @@ export function SettlementPanel({
     if (settlements.length === 0) {
       lines.push("Everyone is settled up!");
     } else {
-      lines.push("Suggested Transfers:");
+      lines.push("Payments Needed:");
       for (const s of settlements) {
+        const upi = upiByUid[s.toUid];
         lines.push(
-          `• ${s.fromName} pays ${formatCurrency(s.amountPaise, currency)} to ${s.toName}`
+          `• ${s.fromName} pays ${formatCurrency(s.amountPaise, currency)} to ${s.toName}${
+            upi ? ` (UPI: ${upi})` : ""
+          }`
         );
       }
     }
@@ -50,7 +100,7 @@ export function SettlementPanel({
 
   const handleWhatsAppShare = () => {
     const ok = window.confirm(
-      "Open WhatsApp to share this expense settlement summary with your group?"
+      "Open WhatsApp to share this payment summary with your group?"
     );
     if (!ok) return;
     window.open(
@@ -58,6 +108,42 @@ export function SettlementPanel({
       "_blank",
       "noopener,noreferrer"
     );
+  };
+
+  const handleMarkPaid = async (
+    key: string,
+    item: (typeof settlements)[number]
+  ) => {
+    if (!currentUser) return;
+    const mode = payModeByKey[key] || "upi";
+    const ok = window.confirm(
+      `Mark as paid?\n\n${item.fromName} paid ${formatCurrency(
+        item.amountPaise,
+        currency
+      )} to ${item.toName}.`
+    );
+    if (!ok) return;
+
+    setSettlingKey(key);
+    try {
+      await recordSettlementPayment(
+        tripId,
+        {
+          fromUid: item.fromUid,
+          fromName: item.fromName,
+          toUid: item.toUid,
+          toName: item.toName,
+          amountPaise: item.amountPaise,
+          paymentMode: mode,
+        },
+        currentUser
+      );
+      toast.success("Payment recorded! Balances updated.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not record payment.");
+    } finally {
+      setSettlingKey(null);
+    }
   };
 
   return (
@@ -71,7 +157,8 @@ export function SettlementPanel({
               Who Owes Whom (Settle Up)
             </h3>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Simplest payments needed so every friend has paid their fair share.
+              Pay your friend directly via GPay / PhonePe / Cash, then click{" "}
+              <strong>Mark as Paid</strong> to clear the balance.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -100,28 +187,109 @@ export function SettlementPanel({
             All members are completely settled up!
           </div>
         ) : (
-          <div className="mt-4 space-y-2.5">
-            {settlements.map((item, idx) => (
-              <div
-                key={`${item.fromUid}-${item.toUid}-${idx}`}
-                className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-800/60"
-              >
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-bold text-rose-700 dark:text-rose-400">
-                    {item.fromName}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                    pays <ArrowRight className="h-3.5 w-3.5" />
-                  </span>
-                  <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                    {item.toName}
-                  </span>
+          <div className="mt-4 space-y-3">
+            {settlements.map((item, idx) => {
+              const key = `${item.fromUid}-${item.toUid}-${idx}`;
+              const receiverUpi = upiByUid[item.toUid];
+              const upiDeepLink =
+                receiverUpi && currency === "INR"
+                  ? `upi://pay?pa=${encodeURIComponent(receiverUpi)}&pn=${encodeURIComponent(
+                      item.toName
+                    )}&am=${fromMinorUnits(item.amountPaise).toFixed(2)}&cu=INR&tn=${encodeURIComponent(
+                      `FriendsTrip: ${tripName}`
+                    )}`
+                  : null;
+
+              return (
+                <div
+                  key={key}
+                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/60"
+                >
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-bold text-rose-700 dark:text-rose-400">
+                        {item.fromName}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                        pays <ArrowRight className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                        {item.toName}
+                      </span>
+                    </div>
+                    <span className="text-lg font-extrabold text-slate-900 dark:text-white">
+                      {formatCurrency(item.amountPaise, currency)}
+                    </span>
+                  </div>
+
+                  {/* How to pay + Mark as Paid */}
+                  <div className="flex flex-col gap-2 border-t border-slate-200 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      {receiverUpi ? (
+                        <>
+                          <span className="rounded-lg bg-white px-2.5 py-1 font-mono font-semibold text-slate-800 dark:bg-slate-900 dark:text-slate-200">
+                            UPI: {receiverUpi}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await navigator.clipboard.writeText(receiverUpi);
+                              toast.success(`Copied ${item.toName}'s UPI ID!`);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          >
+                            <Copy className="h-3 w-3" />
+                            Copy UPI
+                          </button>
+                          {upiDeepLink ? (
+                            <a
+                              href={upiDeepLink}
+                              className="inline-flex items-center gap-1 rounded-lg bg-blue-900 px-3 py-1 font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
+                            >
+                              <Smartphone className="h-3 w-3" />
+                              Pay via UPI App
+                            </a>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span className="text-slate-500 dark:text-slate-400">
+                          Pay via GPay, PhonePe, Bank, or Cash (tip: {item.toName} can
+                          add their UPI ID in Profile).
+                        </span>
+                      )}
+                    </div>
+
+                    {currentUser ? (
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={payModeByKey[key] || "upi"}
+                          onChange={(e) =>
+                            setPayModeByKey((prev) => ({
+                              ...prev,
+                              [key]: e.target.value as PaymentMode,
+                            }))
+                          }
+                          className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        >
+                          <option value="upi">UPI</option>
+                          <option value="cash">Cash</option>
+                          <option value="bank_transfer">Bank Transfer</option>
+                        </select>
+                        <button
+                          type="button"
+                          disabled={settlingKey === key}
+                          onClick={() => handleMarkPaid(key, item)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {settlingKey === key ? "Saving..." : "Mark as Paid"}
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
-                <span className="text-base font-extrabold text-slate-900 dark:text-white">
-                  {formatCurrency(item.amountPaise, currency)}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -138,9 +306,9 @@ export function SettlementPanel({
             <thead className="bg-slate-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
               <tr>
                 <th className="px-5 py-3 font-semibold">Friend</th>
-                <th className="px-5 py-3 font-semibold">Amount Paid</th>
-                <th className="px-5 py-3 font-semibold">Individual Share</th>
-                <th className="px-5 py-3 font-semibold">Balance</th>
+                <th className="px-5 py-3 font-semibold">Bills Paid</th>
+                <th className="px-5 py-3 font-semibold">Fair Share</th>
+                <th className="px-5 py-3 font-semibold">Remaining Balance</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
