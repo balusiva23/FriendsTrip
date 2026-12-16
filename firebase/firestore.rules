@@ -130,7 +130,8 @@ service cloud.firestore {
 
       // Members subcollection
       match /members/{userId} {
-        allow read: if isTripMember(tripId);
+        allow list: if isTripMember(tripId);
+        allow get: if isTripMember(tripId) || isSelf(userId);
 
         allow create: if isSignedIn() && isSelf(userId) && (
           // Trip creator becomes primary_admin during trip creation batch

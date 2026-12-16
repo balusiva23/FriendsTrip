@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  increment,
   onSnapshot,
   query,
   setDoc,
@@ -156,10 +157,6 @@ export async function joinTripWithInvite(
 
   const now = new Date().toISOString();
   const tripRef = doc(db, "trips", invite.tripId);
-  const tripSnap = await getDoc(tripRef);
-  const currentCount = tripSnap.exists()
-    ? ((tripSnap.data() as Trip).memberIds?.length ?? 1)
-    : 1;
 
   const newMember: TripMember = {
     uid: user.uid,
@@ -177,28 +174,32 @@ export async function joinTripWithInvite(
   batch.set(memberRef, newMember);
   batch.update(tripRef, {
     memberIds: arrayUnion(user.uid),
-    memberCount: currentCount + 1,
+    memberCount: increment(1),
     updatedAt: now,
   });
+  await batch.commit();
 
   if (invite.createdBy && invite.createdBy !== user.uid) {
-    const notifRef = doc(collection(db, "users", invite.createdBy, "notifications"));
-    const notification: AppNotification = {
-      id: notifRef.id,
-      userId: invite.createdBy,
-      tripId: invite.tripId,
-      tripName: invite.tripName,
-      type: "member",
-      title: `${user.displayName} joined ${invite.tripName}`,
-      body: `${user.displayName} joined your trip using an invitation code.`,
-      isRead: false,
-      link: `/trips/${invite.tripId}/members`,
-      createdAt: now,
-    };
-    batch.set(notifRef, notification);
+    try {
+      const notifRef = doc(collection(db, "users", invite.createdBy, "notifications"));
+      const notification: AppNotification = {
+        id: notifRef.id,
+        userId: invite.createdBy,
+        tripId: invite.tripId,
+        tripName: invite.tripName,
+        type: "member",
+        title: `${user.displayName} joined ${invite.tripName}`,
+        body: `${user.displayName} joined your trip using an invitation code.`,
+        isRead: false,
+        link: `/trips/${invite.tripId}/members`,
+        createdAt: now,
+      };
+      await setDoc(notifRef, notification);
+    } catch {
+      // Non-blocking: joining already succeeded
+    }
   }
 
-  await batch.commit();
   return { tripId: invite.tripId, alreadyMember: false };
 }
 
