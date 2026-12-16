@@ -55,16 +55,13 @@ function TripChatBoard({
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const latestTs =
-      messages.length > 0
-        ? messages[messages.length - 1].createdAt
-        : new Date().toISOString();
-    window.localStorage.setItem(
-      `friendstrip-chat-read-${trip.id}-${currentUser.uid}`,
-      latestTs
-    );
-    window.dispatchEvent(new Event("friendstrip-chat-read"));
+    if (typeof window === "undefined" || messages.length === 0) return;
+    const key = `friendstrip-chat-read-${trip.id}-${currentUser.uid}`;
+    const latestTs = messages[messages.length - 1].createdAt;
+    if (window.localStorage.getItem(key) !== latestTs) {
+      window.localStorage.setItem(key, latestTs);
+      window.dispatchEvent(new Event("friendstrip-chat-read"));
+    }
   }, [messages, trip.id, currentUser.uid]);
 
   useEffect(() => {

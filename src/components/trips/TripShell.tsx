@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import {
@@ -32,6 +32,17 @@ export interface TripRenderProps {
   isTripAdmin: boolean;
 }
 
+const subscribeChatRead = (cb: () => void) => {
+  window.addEventListener("storage", cb);
+  window.addEventListener("friendstrip-chat-read", cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener("friendstrip-chat-read", cb);
+  };
+};
+
+const getServerChatReadSnapshot = () => "";
+
 function TripShellInner({
   subtitle,
   actions,
@@ -59,27 +70,26 @@ function TripShellInner({
   } = useTripData(tripId, userProfile?.uid);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const myUid = myMember?.uid;
   const storageKey =
-    tripId && myMember ? `friendstrip-chat-read-${tripId}-${myMember.uid}` : "";
+    tripId && myUid ? `friendstrip-chat-read-${tripId}-${myUid}` : "";
+
+  const getChatReadSnapshot = useCallback(
+    () => (storageKey ? window.localStorage.getItem(storageKey) || "" : ""),
+    [storageKey]
+  );
 
   const chatReadAt = useSyncExternalStore(
-    (cb) => {
-      window.addEventListener("storage", cb);
-      window.addEventListener("friendstrip-chat-read", cb);
-      return () => {
-        window.removeEventListener("storage", cb);
-        window.removeEventListener("friendstrip-chat-read", cb);
-      };
-    },
-    () => (storageKey ? window.localStorage.getItem(storageKey) || "" : ""),
-    () => ""
+    subscribeChatRead,
+    getChatReadSnapshot,
+    getServerChatReadSnapshot
   );
 
   useEffect(() => {
-    if (!tripId || !myMember) return;
+    if (!tripId || !myUid) return;
     const unsub = subscribeToTripMessages(tripId, setChatMessages);
     return () => unsub();
-  }, [tripId, myMember]);
+  }, [tripId, myUid]);
 
   const unreadChatCount = useMemo(() => {
     if (pathname === `/trips/${tripId}/chat` || !myMember) return 0;
