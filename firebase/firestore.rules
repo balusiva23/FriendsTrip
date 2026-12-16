@@ -80,7 +80,11 @@ service cloud.firestore {
 
     // Trips
     match /trips/{tripId} {
-      allow read: if isTripMember(tripId);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberIds;
+      allow get: if isSignedIn() && (
+        request.auth.uid in resource.data.memberIds ||
+        memberExists(tripId, request.auth.uid)
+      );
 
       allow create: if isSignedIn()
         && request.resource.data.createdBy == request.auth.uid

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -9,8 +9,10 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  Moon,
   PlusCircle,
   Settings,
+  Sun,
   User,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -24,6 +26,19 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   badge?: number;
 }
+
+const subscribeTheme = (callback: () => void) => {
+  window.addEventListener("storage", callback);
+  window.addEventListener("friendstrip-theme-change", callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener("friendstrip-theme-change", callback);
+  };
+};
+const getThemeSnapshot = () =>
+  typeof window !== "undefined" &&
+  window.localStorage.getItem("friendstrip-theme") === "dark";
+const getServerThemeSnapshot = () => false;
 
 export function AppShell({
   title,
@@ -40,6 +55,11 @@ export function AppShell({
   const router = useRouter();
   const { userProfile, loading, logout } = useAuth();
   const { unreadCount } = useNotifications(userProfile?.uid);
+  const isDark = useSyncExternalStore(
+    subscribeTheme,
+    getThemeSnapshot,
+    getServerThemeSnapshot
+  );
 
   useEffect(() => {
     if (!loading && !userProfile) {
@@ -49,14 +69,20 @@ export function AppShell({
   }, [loading, userProfile, pathname, router]);
 
   useEffect(() => {
-    const savedTheme =
-      typeof window !== "undefined" ? window.localStorage.getItem("friendstrip-theme") : null;
-    if (savedTheme === "dark") {
+    if (isDark) {
       document.documentElement.classList.add("dark");
     } else {
       document.documentElement.classList.remove("dark");
     }
-  }, []);
+  }, [isDark]);
+
+  const toggleTheme = () => {
+    const next = !isDark;
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("friendstrip-theme", next ? "dark" : "light");
+      window.dispatchEvent(new Event("friendstrip-theme-change"));
+    }
+  };
 
   if (loading || !userProfile) {
     return (
@@ -169,14 +195,25 @@ export function AppShell({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Sign out
-          </button>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              title="Toggle light/dark theme"
+            >
+              {isDark ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5" />}
+              <span>{isDark ? "Light" : "Dark"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign out
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -192,7 +229,15 @@ export function AppShell({
               FriendsTrip
             </span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              aria-label="Toggle theme"
+            >
+              {isDark ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5" />}
+            </button>
             <Link
               href="/notifications"
               className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
