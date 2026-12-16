@@ -29,9 +29,9 @@ FriendsTrip is a private group trip planner built for friends to plan trips, tra
    - FriendsTrip provides **one-click WhatsApp sharing** (`wa.me`) for trip invitations, important updates, expense settlement summaries, and document links (always with user confirmation).
 3. **Rule-Based Trip Assistant:**
    - Runs 100% locally in your browser using your authorized trip data—no paid AI APIs.
-4. **Vercel Hobby Plan (Optional Free Hosting):**
-   - Strictly for **personal, non-commercial** projects.
-   - Limits: **100 GB Fast Data Transfer/month**, **10 GB Fast Origin Transfer/month**, and **1,000,000 CDN requests/month**. Projects exceeding limits are paused until the next cycle (no automatic overage charges).
+4. **Hosting Options (Strictly ₹0 Free Tiers):**
+   - **Vercel Hobby Plan:** Strictly for **personal, non-commercial** projects. Limits: **100 GB Fast Data Transfer/month**, **10 GB Fast Origin Transfer/month**, and **1,000,000 CDN requests/month**. Pauses until next cycle if exceeded (no automatic overage charges).
+   - **Netlify Free Plan:** Uses a hard-capped **300 credits/month** pool (no overage charges; pauses until reset if exhausted). Production deploys use 15 credits, bandwidth uses 20 credits/GB (~15 GB max if no deploys), web requests use 2 credits per 10,000 requests, and serverless compute uses 10 credits/GB-hour. Sufficient for a private friend group app with occasional deploys.
 
 ---
 
@@ -74,6 +74,18 @@ Open [http://localhost:3000](http://localhost:3000).
 FriendsTrip includes a Web App Manifest (`src/app/manifest.ts`), Service Worker (`public/sw.js`), and PNG icons (`public/icons/`):
 - **Android (Chrome):** Open your deployed HTTPS URL (or `localhost`), tap **Install App** in the menu/Settings (or Chrome menu → **Install app**).
 - **iPhone (Safari):** Open the URL in Safari → tap **Share** → **Add to Home Screen**.
+
+---
+
+## Free Deployment Guide (GitHub + Netlify Free)
+
+1. Push your repository to a **free GitHub repository** (confirm `.env.local` is NOT committed).
+2. Sign up / log in at [https://www.netlify.com/](https://www.netlify.com/) using your **GitHub account** (stay on the **Free** plan; do not add billing).
+3. Click **Add new site → Import an existing project → Deploy with GitHub**, and select your `FriendsTrip` repository.
+4. Netlify reads `netlify.toml` (`npm run build`, publish `.next`) and auto-enables its Next.js runtime adapter.
+5. Before or right after the first deploy, open **Site configuration → Environment variables → Add a variable** and add all 6 `NEXT_PUBLIC_FIREBASE_*` values from your `.env.local`.
+6. Trigger a redeploy (**Deploys → Trigger deploy → Clear cache and deploy site**) so the build picks up the environment variables.
+7. Copy your live Netlify URL (e.g. `https://your-site.netlify.app`), then open **Firebase Console → Authentication → Settings → Authorized domains → Add domain** and add `your-site.netlify.app` so Google Sign-In works.
 
 ---
 
