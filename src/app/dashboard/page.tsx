@@ -20,7 +20,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useTrips } from "@/hooks/useTrips";
 import { useNotifications } from "@/hooks/useNotifications";
 import {
+  acceptEmailInvite,
   joinTripWithInvite,
+  subscribeToMyPendingEmailInvites,
   subscribeToTripAnnouncements,
   subscribeToTripExpenses,
 } from "@/lib/firestore";
@@ -35,7 +37,7 @@ import {
 import { formatCurrency } from "@/utils/currency";
 import { formatDisplayDate, getTripCountdown } from "@/utils/dates";
 import { computeTotalSpentPaise } from "@/utils/finance";
-import type { Announcement, Expense } from "@/types";
+import type { Announcement, EmailTripInvite, Expense } from "@/types";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -45,10 +47,16 @@ export default function DashboardPage() {
 
   const [inviteCode, setInviteCode] = useState("");
   const [joining, setJoining] = useState(false);
+  const [pendingInvites, setPendingInvites] = useState<EmailTripInvite[]>([]);
   const [expensesByTrip, setExpensesByTrip] = useState<Record<string, Expense[]>>({});
   const [announcementsByTrip, setAnnouncementsByTrip] = useState<
     Record<string, Announcement[]>
   >({});
+
+  useEffect(() => {
+    if (!userProfile?.email) return;
+    return subscribeToMyPendingEmailInvites(userProfile.email, setPendingInvites);
+  }, [userProfile?.email]);
 
   useEffect(() => {
     if (trips.length === 0) {
@@ -176,6 +184,42 @@ export default function DashboardPage() {
       }
     >
       <div className="space-y-6">
+        {pendingInvites.length > 0 && userProfile ? (
+          <div className="rounded-2xl border border-blue-300 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950/50">
+            <p className="text-xs font-bold uppercase tracking-wide text-blue-900 dark:text-blue-200">
+              Trip Invitations Waiting For You ({pendingInvites.length})
+            </p>
+            <div className="mt-2 space-y-2">
+              {pendingInvites.map((inv) => (
+                <div
+                  key={inv.id}
+                  className="flex flex-col gap-2 rounded-xl bg-white p-3 sm:flex-row sm:items-center sm:justify-between dark:bg-slate-900"
+                >
+                  <div className="text-xs">
+                    <p className="font-bold text-slate-900 dark:text-white">
+                      {inv.tripName} ({inv.destination})
+                    </p>
+                    <p className="text-slate-500 dark:text-slate-400">
+                      Invited by {inv.invitedByName}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await acceptEmailInvite(inv, userProfile);
+                      toast.success(`Joined ${inv.tripName}!`);
+                      router.push(`/trips/${res.tripId}`);
+                    }}
+                    className="rounded-xl bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
+                  >
+                    Accept & Join Trip
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         {/* Top Profile + Quick Join */}
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">

@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   increment,
   onSnapshot,
   query,
@@ -14,6 +15,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
+import { normalizeUsername } from "@/lib/auth";
 import { generateInviteCode, normalizeInviteCode } from "@/utils/invite";
 import type {
   AgencyBooking,
@@ -24,6 +26,7 @@ import type {
   Contribution,
   CurrencyCode,
   DocumentCategory,
+  EmailTripInvite,
   Expense,
   ExpenseCategory,
   ExpenseEditHistoryEntry,
@@ -1510,4 +1513,175 @@ export async function restoreTripFromBackup(
   }
 
   return { tripId };
+}
+
+export async function addOrInviteMemberByAdmin(
+  trip: Trip,
+  admin: UserProfile,
+  rawIdentifier: string
+): Promise<
+  | { status: "added"; displayName: string }
+  | { status: "already_member"; displayName: string }
+  | { status: "invited"; email: string }
+> {
+  const db = requireDb();
+  const trimmed = rawIdentifier.trim().toLowerCase();
+  if (!trimmed) {
+    throw new Error("Enter a friend's email address or username.");
+  }
+
+  let targetUser: UserProfile | null = null;
+  let targetEmail = "";
+
+  if (trimmed.includes("@")) {
+    targetEmail = trimmed;
+    const snap = await getDocs(
+      query(collection(db, "users"), where("email", "==", targetEmail))
+    );
+    if (!snap.empty) {
+      targetUser = snap.docs[0].data() as UserProfile;
+    }
+  } else {
+    const cleanUsername = normalizeUsername(trimmed);
+    const unameSnap = await getDoc(doc(db, "usernames", cleanUsername));
+    if (!unameSnap.exists()) {
+      throw new Error(
+        `No registered user found with username "@${cleanUsername}". Ask them to create an account or invite them by email.`
+      );
+    }
+    const uid = unameSnap.data().uid as string;
+    const userSnap = await getDoc(doc(db, "users", uid));
+    if (!userSnap.exists()) {
+      throw new Error("Could not find user profile for that username.");
+    }
+    targetUser = userSnap.data() as UserProfile;
+    targetEmail = targetUser.email.trim().toLowerCase();
+  }
+
+  if (targetUser) {
+    if (trip.memberIds.includes(targetUser.uid)) {
+      return { status: "already_member", displayName: targetUser.displayName };
+    }
+
+    const now = new Date().toISOString();
+    const batch = writeBatch(db);
+    const newMember: TripMember = {
+      uid: targetUser.uid,
+      tripId: trip.id,
+      displayName: targetUser.displayName,
+      email: targetUser.email,
+      photoURL: targetUser.photoURL || "",
+      role: "member",
+      joinedAt: now,
+      updatedAt: now,
+    };
+
+    batch.set(doc(db, "trips", trip.id, "members", targetUser.uid), newMember);
+    batch.update(doc(db, "trips", trip.id), {
+      memberIds: arrayUnion(targetUser.uid),
+      memberCount: increment(1),
+      updatedAt: now,
+    });
+
+    const notifRef = doc(collection(db, "users", targetUser.uid, "notifications"));
+    const notif: AppNotification = {
+      id: notifRef.id,
+      userId: targetUser.uid,
+      tripId: trip.id,
+      tripName: trip.name,
+      type: "member",
+      title: `Added to ${trip.name}`,
+      body: `${admin.displayName} added you to ${trip.name} (${trip.destination}).`,
+      isRead: false,
+      link: `/trips/${trip.id}`,
+      createdAt: now,
+    };
+    batch.set(notifRef, notif);
+    await batch.commit();
+
+    return { status: "added", displayName: targetUser.displayName };
+  }
+
+  // Friend hasn't signed up yet -> store pre-approved email invite
+  const safeId = `${trip.id}_${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
+  const now = new Date().toISOString();
+  const inviteDoc: EmailTripInvite = {
+    id: safeId,
+    email: targetEmail,
+    tripId: trip.id,
+    tripName: trip.name,
+    destination: trip.destination,
+    inviteCode: trip.inviteCode,
+    invitedBy: admin.uid,
+    invitedByName: admin.displayName,
+    status: "pending",
+    createdAt: now,
+  };
+  await setDoc(doc(db, "emailInvites", safeId), inviteDoc);
+  return { status: "invited", email: targetEmail };
+}
+
+export function subscribeToTripPendingEmailInvites(
+  tripId: string,
+  adminUid: string,
+  callback: (invites: EmailTripInvite[]) => void
+): () => void {
+  const db = getFirebaseDb();
+  if (!db) {
+    callback([]);
+    return () => {};
+  }
+
+  const q = query(
+    collection(db, "emailInvites"),
+    where("invitedBy", "==", adminUid)
+  );
+  return onSnapshot(q, (snap) => {
+    const items = snap.docs
+      .map((d) => ({ ...(d.data() as EmailTripInvite), id: d.id }))
+      .filter((inv) => inv.tripId === tripId && inv.status === "pending")
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    callback(items);
+  });
+}
+
+export function subscribeToMyPendingEmailInvites(
+  email: string | undefined,
+  callback: (invites: EmailTripInvite[]) => void
+): () => void {
+  const db = getFirebaseDb();
+  const cleanEmail = email?.trim().toLowerCase();
+  if (!db || !cleanEmail) {
+    callback([]);
+    return () => {};
+  }
+
+  const q = query(
+    collection(db, "emailInvites"),
+    where("email", "==", cleanEmail)
+  );
+  return onSnapshot(q, (snap) => {
+    const items = snap.docs
+      .map((d) => ({ ...(d.data() as EmailTripInvite), id: d.id }))
+      .filter((inv) => inv.status === "pending")
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    callback(items);
+  });
+}
+
+export async function acceptEmailInvite(
+  invite: EmailTripInvite,
+  user: UserProfile
+): Promise<{ tripId: string }> {
+  const db = requireDb();
+  const result = await joinTripWithInvite(invite.inviteCode, user);
+  await updateDoc(doc(db, "emailInvites", invite.id), {
+    status: "accepted",
+  });
+  return { tripId: result.tripId };
+}
+
+export async function deleteEmailInvite(inviteId: string): Promise<void> {
+  const db = requireDb();
+  await deleteDoc(doc(db, "emailInvites", inviteId));
 }

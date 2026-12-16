@@ -18,6 +18,7 @@ function ProfileForm({
   refreshProfile: () => Promise<void>;
 }) {
   const [displayName, setDisplayName] = useState(userProfile.displayName || "");
+  const [username, setUsername] = useState(userProfile.username || "");
   const [phone, setPhone] = useState(userProfile.phone || "");
   const [upiId, setUpiId] = useState(userProfile.upiId || "");
   const [preferredCurrency, setPreferredCurrency] = useState<CurrencyCode>(
@@ -36,6 +37,8 @@ function ProfileForm({
     try {
       await updateUserProfile(userProfile.uid, {
         displayName,
+        username: username.trim() || undefined,
+        email: userProfile.email,
         phone,
         upiId,
         preferredCurrency,
@@ -71,17 +74,31 @@ function ProfileForm({
         onSubmit={handleSave}
         className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
       >
-        <div>
-          <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
-            Display Name
-          </label>
-          <input
-            type="text"
-            required
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+              Display Name
+            </label>
+            <input
+              type="text"
+              required
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+              Username (Optional, for login & invites)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. sivakumar23"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            />
+          </div>
         </div>
 
         <div>

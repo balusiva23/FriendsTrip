@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Compass, Loader2, ShieldCheck, Users, Wallet } from "lucide-react";
+import { Compass, KeyRound, Loader2, ShieldCheck, Users, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { ErrorState, FirebaseSetupBanner, LoadingState } from "@/components/ui/StateViews";
@@ -18,9 +18,20 @@ function LoginContent() {
     isConfigured,
     missingKeys,
     loginWithGoogle,
+    loginWithEmailOrUsername,
+    registerWithEmail,
+    resetPassword,
   } = useAuth();
+
   const [signingIn, setSigningIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
 
   useEffect(() => {
     if (!loading && userProfile) {
@@ -42,6 +53,50 @@ function LoginContent() {
       toast.error(message);
     } finally {
       setSigningIn(false);
+    }
+  };
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setSigningIn(true);
+    try {
+      if (authMode === "signin") {
+        const profile = await loginWithEmailOrUsername(identifier, password);
+        toast.success(`Welcome back, ${profile.displayName}!`);
+      } else {
+        if (password.length < 6) {
+          throw new Error("Password must be at least 6 characters.");
+        }
+        const profile = await registerWithEmail({
+          displayName: fullName,
+          username: username.trim() || undefined,
+          email,
+          password,
+        });
+        toast.success(`Account created! Welcome, ${profile.displayName}!`);
+      }
+      router.replace(nextPath.startsWith("/") ? nextPath : "/dashboard");
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Authentication failed.";
+      setLoginError(message);
+      toast.error(message);
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!identifier.trim()) {
+      toast.error("Enter your email or username above first, then click Forgot password.");
+      return;
+    }
+    try {
+      const sentTo = await resetPassword(identifier);
+      toast.success(`Password reset link sent to ${sentTo}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not send reset email.");
     }
   };
 
@@ -104,10 +159,11 @@ function LoginContent() {
                 <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-700 dark:text-blue-400" />
                 <div>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Free & Secure by Design
+                    Stay Logged In on Mobile
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Backed by Google Sign-In and Firestore security rules.
+                    Sign in once with Google or Email/Username & Password—stays logged in
+                    until you sign out or uninstall.
                   </p>
                 </div>
               </div>
@@ -117,13 +173,13 @@ function LoginContent() {
           {/* Login card */}
           <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-lg dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-              Sign in with Google
+              Sign in to FriendsTrip
             </h2>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Use your Gmail account to create trips or join a friend&apos;s trip.
+              Use Google or your Email / Username and Password.
             </p>
 
-            <div className="mt-6 space-y-4">
+            <div className="mt-5 space-y-4">
               {!isConfigured ? <FirebaseSetupBanner missingKeys={missingKeys} /> : null}
               {error || loginError ? (
                 <ErrorState
@@ -136,7 +192,7 @@ function LoginContent() {
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={!isConfigured || signingIn}
-                className="flex w-full items-center justify-center gap-3 rounded-xl bg-blue-900 px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-500"
+                className="flex w-full items-center justify-center gap-3 rounded-xl bg-blue-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-500"
               >
                 {signingIn ? (
                   <Loader2 className="h-5 w-5 animate-spin" />
@@ -148,13 +204,153 @@ function LoginContent() {
                     />
                   </svg>
                 )}
-                <span>{signingIn ? "Signing in..." : "Continue with Google"}</span>
+                <span>Continue with Google</span>
               </button>
 
-              <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-                No separate admin login needed. Trip creators automatically become the
-                Primary Admin of their trip.
-              </p>
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
+                <span className="mx-3 shrink text-xs font-medium text-slate-400">
+                  OR USE EMAIL / USERNAME
+                </span>
+                <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("signin")}
+                  className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                    authMode === "signin"
+                      ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white"
+                      : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("signup")}
+                  className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                    authMode === "signup"
+                      ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white"
+                      : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
+
+              <form onSubmit={handleEmailAuth} className="space-y-3">
+                {authMode === "signin" ? (
+                  <>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Email or Username
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="you@gmail.com or username"
+                        value={identifier}
+                        onChange={(e) => setIdentifier(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          Password
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleForgotPassword}
+                          className="text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                      <input
+                        type="password"
+                        required
+                        placeholder="Enter your password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          Full Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Krishna"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          Username (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. krishna23"
+                          value={username}
+                          onChange={(e) => setUsername(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Email Address *
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="friend@gmail.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Password (min 6 characters) *
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        placeholder="Create a password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={!isConfigured || signingIn}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-blue-900 bg-white px-5 py-2.5 text-sm font-semibold text-blue-900 transition hover:bg-blue-50 disabled:opacity-50 dark:border-blue-500 dark:bg-slate-800 dark:text-blue-300 dark:hover:bg-slate-700"
+                >
+                  <KeyRound className="h-4 w-4" />
+                  {signingIn
+                    ? "Please wait..."
+                    : authMode === "signin"
+                    ? "Sign In with Password"
+                    : "Create Account"}
+                </button>
+              </form>
             </div>
           </div>
         </div>

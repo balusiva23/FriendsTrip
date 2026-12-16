@@ -1,26 +1,43 @@
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb, googleProvider } from "@/lib/firebase";
 import type { CurrencyCode, UserProfile } from "@/types";
 
-export async function ensureUserProfile(user: User): Promise<UserProfile> {
-  const db = getFirebaseDb();
-  const now = new Date().toISOString();
+export function normalizeUsername(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+}
 
-  const fallbackProfile: UserProfile = {
+export function buildFallbackUserProfile(user: User, username?: string): UserProfile {
+  const now = new Date().toISOString();
+  const cleanEmail = (user.email || "").trim().toLowerCase();
+  return {
     uid: user.uid,
-    displayName: user.displayName || user.email?.split("@")[0] || "Friend",
-    email: user.email || "",
+    displayName: user.displayName || cleanEmail.split("@")[0] || "Friend",
+    ...(username ? { username: normalizeUsername(username) } : {}),
+    email: cleanEmail,
     photoURL: user.photoURL || "",
     preferredCurrency: "INR",
     createdAt: now,
     updatedAt: now,
   };
+}
+
+export async function ensureUserProfile(
+  user: User,
+  preferredUsername?: string
+): Promise<UserProfile> {
+  const db = getFirebaseDb();
+  const now = new Date().toISOString();
+  const fallbackProfile = buildFallbackUserProfile(user, preferredUsername);
 
   if (!db) return fallbackProfile;
 
@@ -33,8 +50,11 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
       ...existing,
       uid: user.uid,
       displayName: user.displayName || existing.displayName || "Friend",
-      email: user.email || existing.email || "",
+      email: (user.email || existing.email || "").trim().toLowerCase(),
       photoURL: user.photoURL || existing.photoURL || "",
+      ...(preferredUsername && !existing.username
+        ? { username: normalizeUsername(preferredUsername) }
+        : {}),
       updatedAt: now,
     };
     await setDoc(userRef, updated, { merge: true });
@@ -52,10 +72,64 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
   return snap.exists() ? (snap.data() as UserProfile) : null;
 }
 
+export async function claimUsername(
+  uid: string,
+  email: string,
+  rawUsername: string
+): Promise<string> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error("Firebase is not configured yet.");
+  const username = normalizeUsername(rawUsername);
+  if (username.length < 3) {
+    throw new Error("Username must be at least 3 characters (letters, numbers, _).");
+  }
+
+  const usernameRef = doc(db, "usernames", username);
+  const existing = await getDoc(usernameRef);
+  if (existing.exists() && existing.data().uid !== uid) {
+    throw new Error(`Username "@${username}" is already taken.`);
+  }
+
+  await setDoc(usernameRef, {
+    uid,
+    email: email.trim().toLowerCase(),
+    username,
+    updatedAt: new Date().toISOString(),
+  });
+  return username;
+}
+
+export async function resolveEmailFromIdentifier(identifier: string): Promise<string> {
+  const trimmed = identifier.trim().toLowerCase();
+  if (!trimmed) {
+    throw new Error("Please enter your email or username.");
+  }
+  if (trimmed.includes("@")) {
+    return trimmed;
+  }
+
+  const db = getFirebaseDb();
+  if (!db) {
+    throw new Error("Firebase is not configured yet.");
+  }
+  const username = normalizeUsername(trimmed);
+  const snap = await getDoc(doc(db, "usernames", username));
+  if (!snap.exists()) {
+    throw new Error(`No account found with username "${trimmed}".`);
+  }
+  const email = snap.data().email as string | undefined;
+  if (!email) {
+    throw new Error("Username record is missing an email address.");
+  }
+  return email.trim().toLowerCase();
+}
+
 export async function updateUserProfile(
   uid: string,
   updates: {
     displayName?: string;
+    username?: string;
+    email?: string;
     phone?: string;
     upiId?: string;
     preferredCurrency?: CurrencyCode;
@@ -63,11 +137,25 @@ export async function updateUserProfile(
 ): Promise<void> {
   const db = getFirebaseDb();
   if (!db) throw new Error("Firebase is not configured yet.");
+
   const cleanUpdates: Record<string, unknown> = {
     uid,
     updatedAt: new Date().toISOString(),
   };
-  if (updates.displayName !== undefined) cleanUpdates.displayName = updates.displayName.trim();
+
+  if (updates.displayName !== undefined) {
+    cleanUpdates.displayName = updates.displayName.trim();
+  }
+  if (updates.username !== undefined && updates.username.trim()) {
+    if (!updates.email) {
+      throw new Error("Email is required to update username.");
+    }
+    cleanUpdates.username = await claimUsername(
+      uid,
+      updates.email,
+      updates.username
+    );
+  }
   if (updates.phone !== undefined) cleanUpdates.phone = updates.phone.trim();
   if (updates.upiId !== undefined) cleanUpdates.upiId = updates.upiId.trim();
   if (updates.preferredCurrency !== undefined) {
@@ -86,6 +174,72 @@ export async function signInWithGoogle(): Promise<UserProfile> {
   }
   const result = await signInWithPopup(auth, googleProvider);
   return ensureUserProfile(result.user);
+}
+
+export async function signInWithEmailOrUsername(
+  identifier: string,
+  password: string
+): Promise<UserProfile> {
+  const auth = getFirebaseAuth();
+  if (!auth) {
+    throw new Error("Firebase is not configured yet.");
+  }
+  const email = await resolveEmailFromIdentifier(identifier);
+  const result = await signInWithEmailAndPassword(auth, email, password);
+  return ensureUserProfile(result.user);
+}
+
+export async function signUpWithEmailAndUsername(input: {
+  displayName: string;
+  username?: string;
+  email: string;
+  password: string;
+}): Promise<UserProfile> {
+  const auth = getFirebaseAuth();
+  const db = getFirebaseDb();
+  if (!auth || !db) {
+    throw new Error("Firebase is not configured yet.");
+  }
+
+  const cleanEmail = input.email.trim().toLowerCase();
+  const cleanName = input.displayName.trim();
+  const cleanUsername = input.username ? normalizeUsername(input.username) : "";
+
+  if (cleanUsername) {
+    if (cleanUsername.length < 3) {
+      throw new Error("Username must be at least 3 characters (letters, numbers, _).");
+    }
+    const existingUsername = await getDoc(doc(db, "usernames", cleanUsername));
+    if (existingUsername.exists()) {
+      throw new Error(`Username "@${cleanUsername}" is already taken.`);
+    }
+  }
+
+  const result = await createUserWithEmailAndPassword(auth, cleanEmail, input.password);
+  if (cleanName) {
+    await updateProfile(result.user, { displayName: cleanName });
+  }
+
+  if (cleanUsername) {
+    await setDoc(doc(db, "usernames", cleanUsername), {
+      uid: result.user.uid,
+      email: cleanEmail,
+      username: cleanUsername,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  return ensureUserProfile(result.user, cleanUsername || undefined);
+}
+
+export async function sendResetPassword(identifier: string): Promise<string> {
+  const auth = getFirebaseAuth();
+  if (!auth) {
+    throw new Error("Firebase is not configured yet.");
+  }
+  const email = await resolveEmailFromIdentifier(identifier);
+  await sendPasswordResetEmail(auth, email);
+  return email;
 }
 
 export async function signOutUser(): Promise<void> {

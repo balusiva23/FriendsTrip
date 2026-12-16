@@ -64,6 +64,36 @@ service cloud.firestore {
       }
     }
 
+    // Username -> email lookup for username/password login (get only, no listing)
+    match /usernames/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string;
+      allow delete: if false;
+    }
+
+    // Pre-approved email invitations created by trip admins
+    match /emailInvites/{inviteId} {
+      allow list: if isSignedIn() && (
+        resource.data.email == request.auth.token.email ||
+        resource.data.invitedBy == request.auth.uid
+      );
+      allow get: if isSignedIn() && (
+        resource.data.email == request.auth.token.email ||
+        isTripAdmin(resource.data.tripId)
+      );
+      allow create: if isSignedIn()
+        && isTripAdmin(request.resource.data.tripId)
+        && request.resource.data.invitedBy == request.auth.uid
+        && request.resource.data.email is string;
+      allow update, delete: if isSignedIn() && (
+        resource.data.email == request.auth.token.email ||
+        isTripAdmin(resource.data.tripId)
+      );
+    }
+
     // Invite codes: get only (cannot list all invites)
     match /invites/{inviteCode} {
       allow get: if isSignedIn();
@@ -133,20 +163,29 @@ service cloud.firestore {
         allow list: if isTripMember(tripId);
         allow get: if isTripMember(tripId) || isSelf(userId);
 
-        allow create: if isSignedIn() && isSelf(userId) && (
-          // Trip creator becomes primary_admin during trip creation batch
-          (
-            request.resource.data.role == 'primary_admin'
-            && getAfter(/databases/$(database)/documents/trips/$(tripId)).data.createdBy == request.auth.uid
-          )
+        allow create: if isSignedIn() && (
+          (isSelf(userId) && (
+            // Trip creator becomes primary_admin during trip creation batch
+            (
+              request.resource.data.role == 'primary_admin'
+              && getAfter(/databases/$(database)/documents/trips/$(tripId)).data.createdBy == request.auth.uid
+            )
+            ||
+            // Invited friend joins strictly as 'member' using a valid active inviteCode
+            (
+              request.resource.data.role == 'member'
+              && request.resource.data.inviteCode is string
+              && exists(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode))
+              && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.tripId == tripId
+              && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.isActive == true
+            )
+          ))
           ||
-          // Invited friend joins strictly as 'member' using a valid active inviteCode
+          // Trip admin directly adding an existing registered user as 'member'
           (
-            request.resource.data.role == 'member'
-            && request.resource.data.inviteCode is string
-            && exists(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode))
-            && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.tripId == tripId
-            && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.isActive == true
+            isTripAdmin(tripId)
+            && request.resource.data.role == 'member'
+            && exists(/databases/$(database)/documents/users/$(userId))
           )
         );
 

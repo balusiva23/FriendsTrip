@@ -47,7 +47,7 @@ npm install
 
 1. Open [https://console.firebase.google.com/](https://console.firebase.google.com/) and create a project on the **Spark (No-cost)** plan (do not activate billing).
 2. In **Project Overview**, register a **Web (`</>`)** app and copy the `firebaseConfig` values.
-3. Go to **Build → Authentication → Get started → Sign-in method** and enable **Google**.
+3. Go to **Build → Authentication → Get started → Sign-in method** and enable both **Google** and **Email/Password**.
 4. Go to **Build → Firestore Database → Create database**, choose a nearby region (e.g., `asia-south1`), and start in **Production mode**.
 5. Open **Firestore Database → Rules**, copy the entire contents of `firebase/firestore.rules`, paste it in, and click **Publish**.
 

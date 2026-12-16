@@ -21,6 +21,7 @@ export type SplitType = "equal" | "selected" | "custom";
 export interface UserProfile {
   uid: string;
   displayName: string;
+  username?: string;
   email: string;
   photoURL: string;
   phone?: string;
@@ -28,6 +29,19 @@ export interface UserProfile {
   preferredCurrency?: CurrencyCode;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface EmailTripInvite {
+  id: string;
+  email: string;
+  tripId: string;
+  tripName: string;
+  destination: string;
+  inviteCode: string;
+  invitedBy: string;
+  invitedByName: string;
+  status: "pending" | "accepted";
+  createdAt: string;
 }
 
 export interface Trip {
