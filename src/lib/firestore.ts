@@ -23,15 +23,20 @@ import type {
   ChatMessage,
   Contribution,
   CurrencyCode,
+  DocumentCategory,
   Expense,
   ExpenseCategory,
   ExpenseEditHistoryEntry,
   ExpenseSplit,
+  NoteCategory,
   PaymentMode,
+  Reminder,
   SplitType,
   Trip,
+  TripDocument,
   TripInvite,
   TripMember,
+  TripNote,
   TripRole,
   UserProfile,
 } from "@/types";
@@ -1091,4 +1096,234 @@ export async function deleteAnnouncement(
 ): Promise<void> {
   const db = requireDb();
   await deleteDoc(doc(db, "trips", tripId, "announcements", announcementId));
+}
+
+// ==========================================
+// PHASE 4: DOCUMENTS, NOTES & REMINDERS
+// ==========================================
+
+export function subscribeToTripDocuments(
+  tripId: string,
+  callback: (docs: TripDocument[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const db = getFirebaseDb();
+  if (!db) {
+    callback([]);
+    return () => {};
+  }
+
+  return onSnapshot(
+    collection(db, "trips", tripId, "documents"),
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((d) => ({ ...(d.data() as TripDocument), id: d.id }))
+        .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+      callback(items);
+    },
+    (error) => onError?.(error)
+  );
+}
+
+export async function addTripDocument(
+  tripId: string,
+  input: {
+    title: string;
+    category: DocumentCategory;
+    url: string;
+    fileName: string;
+    storageMode: TripDocument["storageMode"];
+    notes: string;
+  },
+  uploader: UserProfile
+): Promise<string> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+  const ref = doc(collection(db, "trips", tripId, "documents"));
+
+  const docData: TripDocument = {
+    id: ref.id,
+    tripId,
+    title: input.title.trim(),
+    category: input.category,
+    url: input.url.trim(),
+    fileName: input.fileName.trim() || input.title.trim(),
+    storageMode: input.storageMode,
+    uploadedBy: uploader.uid,
+    uploadedByName: uploader.displayName,
+    uploadedAt: now,
+    notes: input.notes.trim(),
+  };
+
+  await setDoc(ref, docData);
+  return ref.id;
+}
+
+export async function deleteTripDocument(
+  tripId: string,
+  documentId: string
+): Promise<void> {
+  const db = requireDb();
+  await deleteDoc(doc(db, "trips", tripId, "documents", documentId));
+}
+
+export function subscribeToTripNotes(
+  tripId: string,
+  callback: (notes: TripNote[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const db = getFirebaseDb();
+  if (!db) {
+    callback([]);
+    return () => {};
+  }
+
+  return onSnapshot(
+    collection(db, "trips", tripId, "notes"),
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((d) => ({ ...(d.data() as TripNote), id: d.id }))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      callback(items);
+    },
+    (error) => onError?.(error)
+  );
+}
+
+export async function saveTripNote(
+  tripId: string,
+  input: {
+    id?: string;
+    title: string;
+    category: NoteCategory;
+    content: string;
+  },
+  author: UserProfile
+): Promise<string> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+
+  if (input.id) {
+    await updateDoc(doc(db, "trips", tripId, "notes", input.id), {
+      title: input.title.trim(),
+      category: input.category,
+      content: input.content.trim(),
+      updatedBy: author.uid,
+      updatedByName: author.displayName,
+      updatedAt: now,
+    });
+    return input.id;
+  }
+
+  const ref = doc(collection(db, "trips", tripId, "notes"));
+  const note: TripNote = {
+    id: ref.id,
+    tripId,
+    title: input.title.trim(),
+    category: input.category,
+    content: input.content.trim(),
+    updatedBy: author.uid,
+    updatedByName: author.displayName,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await setDoc(ref, note);
+  return ref.id;
+}
+
+export async function deleteTripNote(tripId: string, noteId: string): Promise<void> {
+  const db = requireDb();
+  await deleteDoc(doc(db, "trips", tripId, "notes", noteId));
+}
+
+export function subscribeToTripReminders(
+  tripId: string,
+  callback: (reminders: Reminder[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const db = getFirebaseDb();
+  if (!db) {
+    callback([]);
+    return () => {};
+  }
+
+  return onSnapshot(
+    collection(db, "trips", tripId, "reminders"),
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((d) => ({ ...(d.data() as Reminder), id: d.id }))
+        .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+      callback(items);
+    },
+    (error) => onError?.(error)
+  );
+}
+
+export async function createTripReminder(
+  trip: Trip,
+  members: TripMember[],
+  input: {
+    title: string;
+    description: string;
+    date: string;
+    time: string;
+    targetType: "everyone" | "selected";
+    targetMemberIds: string[];
+  },
+  creator: UserProfile
+): Promise<string> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+  const ref = doc(collection(db, "trips", trip.id, "reminders"));
+
+  const recipientIds =
+    input.targetType === "everyone"
+      ? members.map((m) => m.uid)
+      : Array.from(new Set(input.targetMemberIds));
+
+  const reminder: Reminder = {
+    id: ref.id,
+    tripId: trip.id,
+    title: input.title.trim(),
+    description: input.description.trim(),
+    date: input.date,
+    time: input.time,
+    targetType: input.targetType,
+    targetMemberIds: recipientIds,
+    createdBy: creator.uid,
+    createdAt: now,
+  };
+
+  const batch = writeBatch(db);
+  batch.set(ref, reminder);
+
+  for (const uid of recipientIds) {
+    const notifRef = doc(collection(db, "users", uid, "notifications"));
+    const notif: AppNotification = {
+      id: notifRef.id,
+      userId: uid,
+      tripId: trip.id,
+      tripName: trip.name,
+      type: "custom",
+      title: `Reminder: ${input.title.trim()}`,
+      body: `${trip.name} • ${input.date} at ${input.time}${
+        input.description.trim() ? ` — ${input.description.trim()}` : ""
+      }`,
+      isRead: false,
+      link: `/trips/${trip.id}/notes`,
+      createdAt: now,
+    };
+    batch.set(notifRef, notif);
+  }
+
+  await batch.commit();
+  return ref.id;
+}
+
+export async function deleteTripReminder(
+  tripId: string,
+  reminderId: string
+): Promise<void> {
+  const db = requireDb();
+  await deleteDoc(doc(db, "trips", tripId, "reminders", reminderId));
 }
