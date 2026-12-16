@@ -2,6 +2,7 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -14,10 +15,18 @@ import {
 import { getFirebaseDb } from "@/lib/firebase";
 import { generateInviteCode, normalizeInviteCode } from "@/utils/invite";
 import type {
+  AgencyBooking,
+  AgencyPaymentInstallment,
   Announcement,
   AppNotification,
+  Contribution,
   CurrencyCode,
   Expense,
+  ExpenseCategory,
+  ExpenseEditHistoryEntry,
+  ExpenseSplit,
+  PaymentMode,
+  SplitType,
   Trip,
   TripInvite,
   TripMember,
@@ -518,4 +527,331 @@ export async function syncMemberDisplayProfile(
     },
     { merge: true }
   );
+}
+
+export interface ExpenseInput {
+  title: string;
+  amountPaise: number;
+  category: ExpenseCategory;
+  paidBy: string;
+  paidByName: string;
+  date: string;
+  paymentMode: PaymentMode;
+  splitType: SplitType;
+  includedMemberIds: string[];
+  splits: ExpenseSplit[];
+  notes: string;
+  receiptUrl?: string;
+}
+
+export async function addTripExpense(
+  tripId: string,
+  input: ExpenseInput,
+  creator: UserProfile
+): Promise<string> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+  const ref = doc(collection(db, "trips", tripId, "expenses"));
+
+  const expense: Expense = {
+    id: ref.id,
+    tripId,
+    title: input.title.trim(),
+    amountPaise: Math.round(input.amountPaise),
+    category: input.category,
+    paidBy: input.paidBy,
+    paidByName: input.paidByName,
+    date: input.date,
+    paymentMode: input.paymentMode,
+    splitType: input.splitType,
+    includedMemberIds: input.includedMemberIds,
+    splits: input.splits,
+    notes: input.notes.trim(),
+    receiptUrl: input.receiptUrl?.trim() || "",
+    createdBy: creator.uid,
+    createdAt: now,
+    updatedAt: now,
+    editHistory: [],
+  };
+
+  await setDoc(ref, expense);
+  return ref.id;
+}
+
+export async function updateTripExpense(
+  tripId: string,
+  existing: Expense,
+  input: ExpenseInput,
+  editor: UserProfile
+): Promise<void> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+
+  const changes: string[] = [];
+  if (existing.title !== input.title.trim()) {
+    changes.push(`Title: "${existing.title}" -> "${input.title.trim()}"`);
+  }
+  if (existing.amountPaise !== Math.round(input.amountPaise)) {
+    changes.push(
+      `Amount: ${(existing.amountPaise / 100).toFixed(2)} -> ${(Math.round(input.amountPaise) / 100).toFixed(2)}`
+    );
+  }
+  if (existing.category !== input.category) {
+    changes.push(`Category changed`);
+  }
+  if (existing.paidBy !== input.paidBy) {
+    changes.push(`Paid by: ${existing.paidByName} -> ${input.paidByName}`);
+  }
+  if (existing.splitType !== input.splitType) {
+    changes.push(`Split type: ${existing.splitType} -> ${input.splitType}`);
+  }
+  if (changes.length === 0) {
+    changes.push("Updated expense details");
+  }
+
+  const entry: ExpenseEditHistoryEntry = {
+    editedBy: editor.uid,
+    editedByName: editor.displayName,
+    editedAt: now,
+    summary: changes.join("; "),
+  };
+
+  await updateDoc(doc(db, "trips", tripId, "expenses", existing.id), {
+    title: input.title.trim(),
+    amountPaise: Math.round(input.amountPaise),
+    category: input.category,
+    paidBy: input.paidBy,
+    paidByName: input.paidByName,
+    date: input.date,
+    paymentMode: input.paymentMode,
+    splitType: input.splitType,
+    includedMemberIds: input.includedMemberIds,
+    splits: input.splits,
+    notes: input.notes.trim(),
+    receiptUrl: input.receiptUrl?.trim() || "",
+    updatedAt: now,
+    editHistory: [...(existing.editHistory || []), entry],
+  });
+}
+
+export async function deleteTripExpense(
+  tripId: string,
+  expenseId: string
+): Promise<void> {
+  const db = requireDb();
+  await deleteDoc(doc(db, "trips", tripId, "expenses", expenseId));
+}
+
+export function subscribeToTripContributions(
+  tripId: string,
+  callback: (items: Contribution[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const db = getFirebaseDb();
+  if (!db) {
+    callback([]);
+    return () => {};
+  }
+
+  return onSnapshot(
+    collection(db, "trips", tripId, "contributions"),
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((d) => ({ ...(d.data() as Contribution), id: d.id }))
+        .sort(
+          (a, b) =>
+            b.paymentDate.localeCompare(a.paymentDate) ||
+            b.createdAt.localeCompare(a.createdAt)
+        );
+      callback(items);
+    },
+    (error) => onError?.(error)
+  );
+}
+
+export interface ContributionInput {
+  memberId: string;
+  memberName: string;
+  amountPaise: number;
+  paymentDate: string;
+  paymentMode: PaymentMode;
+  proofUrl?: string;
+  status: "pending" | "verified";
+  notes: string;
+}
+
+export async function addTripContribution(
+  tripId: string,
+  input: ContributionInput,
+  creator: UserProfile,
+  isAdmin: boolean
+): Promise<string> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+  const ref = doc(collection(db, "trips", tripId, "contributions"));
+
+  const contribution: Contribution = {
+    id: ref.id,
+    tripId,
+    memberId: input.memberId,
+    memberName: input.memberName,
+    amountPaise: Math.round(input.amountPaise),
+    paymentDate: input.paymentDate,
+    paymentMode: input.paymentMode,
+    proofUrl: input.proofUrl?.trim() || "",
+    status: isAdmin ? input.status : "pending",
+    notes: input.notes.trim(),
+    createdBy: creator.uid,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await setDoc(ref, contribution);
+  return ref.id;
+}
+
+export async function updateContributionStatus(
+  tripId: string,
+  contributionId: string,
+  status: "pending" | "verified"
+): Promise<void> {
+  const db = requireDb();
+  await updateDoc(doc(db, "trips", tripId, "contributions", contributionId), {
+    status,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function deleteTripContribution(
+  tripId: string,
+  contributionId: string
+): Promise<void> {
+  const db = requireDb();
+  await deleteDoc(doc(db, "trips", tripId, "contributions", contributionId));
+}
+
+export function subscribeToAgencyBookings(
+  tripId: string,
+  callback: (items: AgencyBooking[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const db = getFirebaseDb();
+  if (!db) {
+    callback([]);
+    return () => {};
+  }
+
+  return onSnapshot(
+    collection(db, "trips", tripId, "agencyBookings"),
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((d) => ({ ...(d.data() as AgencyBooking), id: d.id }))
+        .sort((a, b) => a.deadline.localeCompare(b.deadline));
+      callback(items);
+    },
+    (error) => onError?.(error)
+  );
+}
+
+export async function createAgencyBooking(
+  tripId: string,
+  input: {
+    agencyName: string;
+    packageAmountPaise: number;
+    initialAdvancePaise: number;
+    deadline: string;
+    paymentMode: PaymentMode;
+    notes: string;
+  },
+  creator: UserProfile
+): Promise<string> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+  const ref = doc(collection(db, "trips", tripId, "agencyBookings"));
+  const pkg = Math.round(input.packageAmountPaise);
+  const adv = Math.max(0, Math.round(input.initialAdvancePaise));
+
+  const installments: AgencyPaymentInstallment[] =
+    adv > 0
+      ? [
+          {
+            id: `${Date.now()}`,
+            amountPaise: adv,
+            paidDate: now.slice(0, 10),
+            paymentMode: input.paymentMode,
+            paidBy: creator.uid,
+            paidByName: creator.displayName,
+            notes: input.notes.trim() || "Initial advance payment",
+          },
+        ]
+      : [];
+
+  const status: AgencyBooking["status"] =
+    adv >= pkg && pkg > 0 ? "paid" : adv > 0 ? "partial" : "pending";
+
+  const booking: AgencyBooking = {
+    id: ref.id,
+    tripId,
+    agencyName: input.agencyName.trim(),
+    packageAmountPaise: pkg,
+    advancePaidPaise: adv,
+    deadline: input.deadline,
+    status,
+    installments,
+    createdBy: creator.uid,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await setDoc(ref, booking);
+  return ref.id;
+}
+
+export async function addAgencyInstallment(
+  tripId: string,
+  booking: AgencyBooking,
+  input: {
+    amountPaise: number;
+    paidDate: string;
+    paymentMode: PaymentMode;
+    notes: string;
+  },
+  payer: UserProfile
+): Promise<void> {
+  const db = requireDb();
+  const now = new Date().toISOString();
+  const installmentAmount = Math.round(input.amountPaise);
+  const newInstallment: AgencyPaymentInstallment = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    amountPaise: installmentAmount,
+    paidDate: input.paidDate,
+    paymentMode: input.paymentMode,
+    paidBy: payer.uid,
+    paidByName: payer.displayName,
+    notes: input.notes.trim(),
+  };
+
+  const nextInstallments = [...(booking.installments || []), newInstallment];
+  const nextPaid = nextInstallments.reduce((sum, item) => sum + item.amountPaise, 0);
+  const nextStatus: AgencyBooking["status"] =
+    nextPaid >= booking.packageAmountPaise && booking.packageAmountPaise > 0
+      ? "paid"
+      : nextPaid > 0
+      ? "partial"
+      : "pending";
+
+  await updateDoc(doc(db, "trips", tripId, "agencyBookings", booking.id), {
+    installments: nextInstallments,
+    advancePaidPaise: nextPaid,
+    status: nextStatus,
+    updatedAt: now,
+  });
+}
+
+export async function deleteAgencyBooking(
+  tripId: string,
+  bookingId: string
+): Promise<void> {
+  const db = requireDb();
+  await deleteDoc(doc(db, "trips", tripId, "agencyBookings", bookingId));
 }
