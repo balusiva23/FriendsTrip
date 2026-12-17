@@ -1,10 +1,15 @@
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  linkWithCredential,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
   type User,
 } from "firebase/auth";
@@ -240,6 +245,53 @@ export async function sendResetPassword(identifier: string): Promise<string> {
   const email = await resolveEmailFromIdentifier(identifier);
   await sendPasswordResetEmail(auth, email);
   return email;
+}
+
+export function hasPasswordProvider(user: User | null): boolean {
+  if (!user) return false;
+  return user.providerData.some((p) => p.providerId === "password");
+}
+
+export async function setPasswordForAccount(newPassword: string): Promise<void> {
+  const auth = getFirebaseAuth();
+  const user = auth?.currentUser;
+  if (!auth || !user || !user.email) {
+    throw new Error("You must be signed in with a valid email account.");
+  }
+  if (newPassword.length < 6) {
+    throw new Error("Password must be at least 6 characters.");
+  }
+
+  const cred = EmailAuthProvider.credential(user.email, newPassword);
+  try {
+    await linkWithCredential(user, cred);
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code === "auth/requires-recent-login") {
+      await reauthenticateWithPopup(user, googleProvider);
+      await linkWithCredential(user, cred);
+      return;
+    }
+    throw err;
+  }
+}
+
+export async function changeAccountPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  const auth = getFirebaseAuth();
+  const user = auth?.currentUser;
+  if (!auth || !user || !user.email) {
+    throw new Error("You must be signed in with a valid email account.");
+  }
+  if (newPassword.length < 6) {
+    throw new Error("New password must be at least 6 characters.");
+  }
+
+  const cred = EmailAuthProvider.credential(user.email, currentPassword);
+  await reauthenticateWithCredential(user, cred);
+  await updatePassword(user, newPassword);
 }
 
 export async function signOutUser(): Promise<void> {
